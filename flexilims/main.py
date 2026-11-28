@@ -495,7 +495,15 @@ class Flexilims(object):
             raise IOError("Page not found: %s" % url)
         if rep.status_code in (401, 403):
             raise AuthenticationError("Forbidden. Are you logged in?")
-        raise IOError("Unknown error with status code %d" % rep.status_code)
+        msg = ""
+        content = getattr(rep, "content", b"")
+        if content:
+            parsed = parse_error(content)["message"].strip()
+            if parsed:
+                if len(parsed) > 500:
+                    parsed = parsed[:500] + "..."
+                msg = f": {parsed}"
+        raise IOError(f"Unknown error with status code {rep.status_code}{msg}")
 
     @property
     def project_id(self):
@@ -519,7 +527,7 @@ def parse_error(error_message):
     The messages are html pages with a bold "Type", "Message" and "Description" fields
     """
     if isinstance(error_message, bytes):
-        error_message = error_message.decode("utf8")
+        error_message = error_message.decode("utf8", errors="replace")
     regexp = (
         ".*<b>Type</b>(.*)</p><p><b>Message</b>(.*)</p><p><b>Description</b>(.*)</p>"
     )

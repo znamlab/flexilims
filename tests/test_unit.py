@@ -333,6 +333,37 @@ def test_handle_error_400_unparseable_raises_ioerror_with_body():
         sess.handle_error(rep)
 
 
+def test_parse_error_non_utf8_bytes():
+    parsed = parse_error(b"bad bytes: \xff\xfe")
+    assert parsed["type"] == "unknown"
+    assert "bad bytes:" in parsed["message"]
+    assert "\ufffd" in parsed["message"]
+
+
+def test_handle_error_5xx_includes_truncated_body():
+    sess = Flexilims(
+        "user", "pw", project_id=PROJECT_ID, token={"Authorization": "Bearer tok"}
+    )
+    rep_empty = _make_mock_response(status_code=500, content=b"")
+    with pytest.raises(IOError, match=r"^Unknown error with status code 500$"):
+        sess.handle_error(rep_empty)
+
+    rep_msg = _make_mock_response(status_code=502, content=b"Bad Gateway")
+    with pytest.raises(
+        IOError, match="Unknown error with status code 502: Bad Gateway"
+    ):
+        sess.handle_error(rep_msg)
+
+    long_body = b"x" * 1000
+    rep_long = _make_mock_response(status_code=500, content=long_body)
+    with pytest.raises(IOError) as exc_info:
+        sess.handle_error(rep_long)
+    msg = str(exc_info.value)
+    assert msg.startswith("Unknown error with status code 500: " + "x" * 500)
+    assert msg.endswith("...")
+    assert len(msg) < 600
+
+
 def test_handle_error_404_url_and_non_200_ok():
     sess = Flexilims(
         "user", "pw", project_id=PROJECT_ID, token={"Authorization": "Bearer tok"}
