@@ -100,13 +100,13 @@ exclude = ["tests/preformance_issues.ipynb"]
 [tool.tox]
 legacy_tox_ini = """
 [tox]
-envlist = py{308,309,310,311,312,313}
+envlist = py{38,39,310,311,312,313}
 isolated_build = True
 
 [gh-actions]
 python =
-    3.08: py308
-    3.09: py309
+    3.8: py38
+    3.9: py39
     3.10: py310
     3.11: py311
     3.12: py312
