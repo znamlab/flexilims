@@ -316,7 +316,13 @@ class Flexilims(object):
             )
         for n, w in zip(["update_key", "query_key"], [update_key, query_key]):
             if isinstance(w, str) and (w.lower() != w):
-                warnings.warn("`%s` should probably be lower case. Trying anyways" % n)
+                warnings.warn(
+                    f"`{n}` ({w!r}) is not lowercase. Attributes created by `post()` "
+                    "are stored lowercase, so `update_many()` will create or match "
+                    f"a separate {w!r} attribute.",
+                    UserWarning,
+                    stacklevel=2,
+                )
         cleaned = check_flexilims_validity({update_key: update_value})
         params = dict(
             type=datatype,

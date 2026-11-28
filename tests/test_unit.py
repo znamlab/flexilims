@@ -168,6 +168,33 @@ def test_update_many_rejects_empty_string_update_value():
     sess.session.put.assert_not_called()
 
 
+def test_update_many_warns_on_mixed_case_keys():
+    sess = Flexilims(
+        "user", "pw", project_id=PROJECT_ID, token={"Authorization": "Bearer tok"}
+    )
+    sess.session = MagicMock()
+    sess.session.put.return_value = _make_mock_response(content=b"updated")
+
+    with pytest.warns(UserWarning, match="update_key.*CamelKey.*lowercase"):
+        res = sess.update_many(
+            datatype="session",
+            update_key="CamelKey",
+            update_value="val",
+        )
+    assert res == "updated"
+    assert sess.session.put.call_args.kwargs["params"]["update_key"] == "CamelKey"
+
+    with pytest.warns(UserWarning, match="query_key.*QueryKey.*lowercase"):
+        sess.update_many(
+            datatype="session",
+            update_key="note",
+            update_value="val",
+            query_key="QueryKey",
+            query_value="q",
+        )
+    assert sess.session.put.call_args.kwargs["params"]["query_key"] == "QueryKey"
+
+
 def test_requests_pass_timeout():
     with patch("flexilims.main.requests.post") as mock_post:
         mock_post.return_value = _make_mock_response(status_code=200, text="my_tok")
