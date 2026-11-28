@@ -100,7 +100,7 @@ def _replace_nones(attributes):
         elif isinstance(v, list):
             _cleanlist(v)
         # we might have an empty dictionary or empty list
-        if hasattr(v, "__iter__") and (not isinstance(v, str)) and (not len(v)):
+        if isinstance(v, (dict, list)) and not v:
             print(
                 "Warning: %s is an empty structure and will be uploaded as `None`" % k
             )
@@ -157,7 +157,7 @@ def format_results(results):
     formatted = []
     for result in results:
         row = {k: v for k, v in result.items() if k != "attributes"}
-        for attr_name, attr_value in result["attributes"].items():
+        for attr_name, attr_value in (result.get("attributes") or {}).items():
             if attr_name in row:
                 raise FlexilimsError(
                     "An entity should not have %s as attribute" % attr_name

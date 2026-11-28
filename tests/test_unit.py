@@ -303,6 +303,27 @@ def test_format_results_does_not_mutate_input():
     assert df1.loc[0, "a"] == 10
 
 
+def test_format_results_handles_missing_and_none_attributes():
+    results = [
+        {"id": "1", "name": "m1"},
+        {"id": "2", "name": "m2", "attributes": None},
+        {"id": "3", "name": "m3", "attributes": {"a": 5}},
+    ]
+    df = format_results(results)
+    assert list(df["id"]) == ["1", "2", "3"]
+    assert df.loc[2, "a"] == 5
+
+
+def test_check_flexilims_validity_handles_iterable_without_len():
+    class NoLenIterable:
+        def __iter__(self):
+            return iter([1, 2])
+
+    obj = NoLenIterable()
+    cleaned = check_flexilims_validity({"custom": obj})
+    assert isinstance(cleaned["custom"], NoLenIterable)
+
+
 def test_parse_error_multiline_html():
     html = (
         "<html>\n<body>\n<p><b>Type</b> Status Report</p>"

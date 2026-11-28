@@ -4,6 +4,7 @@ Breaking changes:
 - `Flexilims.update_many()` now raises `TypeError` by default if passed non-`str` arguments (since the `update-many` endpoint only stores and matches string values; pass `allow_non_str=True` to bypass this check) and raises `ValueError` when `update_value=""` (rejected by the server; use `update_one()` instead).
 
 Bugfixes:
+- Handle missing or `None` `"attributes"` in `OfflineFlexilims.get()`, `OfflineFlexilims.update_one()`, and `format_results()`, and avoid calling `len()` on iterables without `__len__` in `_replace_nones()`.
 - Deduplicate `types` in `download_database()`, preventing redundant queries and crashes in `_add_recursively()` when duplicate types are passed.
 - Make `parse_error()` decode non-UTF-8 bytes with `errors="replace"` instead of raising `UnicodeDecodeError`, and include a truncated server message/body in `Flexilims.handle_error()` for unexpected error status codes (e.g., 5xx).
 - Tighten `Flexilims.project_id` validation to require an exact 24-character hexadecimal string (`[0-9a-fA-F]{24}`), rejecting 24-character strings with spaces, signs, underscores, or `0x` prefixes that `int(..., 16)` previously accepted.

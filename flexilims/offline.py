@@ -246,7 +246,7 @@ class OfflineFlexilims(object):
                 if date_created_operator == "lt" and not (el_date <= date_created):
                     continue
             if query_pairs is not None:
-                attrs = el.get("attributes", {})
+                attrs = el.get("attributes") or {}
                 if not all(k in attrs and attrs[k] == v for k, v in query_pairs):
                     continue
             if matched < start:
@@ -357,7 +357,9 @@ class OfflineFlexilims(object):
         attr2change = {}
         if cleaned_attributes is not None:
             self._recur_clean(cleaned_attributes, attr2change, allow_nulls=allow_nulls)
-            entity_to_update.setdefault("attributes", {}).update(attr2change)
+            if entity_to_update.get("attributes") is None:
+                entity_to_update["attributes"] = {}
+            entity_to_update["attributes"].update(attr2change)
 
         if self._editable:
             print(f"Updating entity {entity_to_update['name']} in {self._json_file}")

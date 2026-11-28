@@ -931,3 +931,27 @@ def test_download_database_deduplicates_types():
     assert sess.queried_types == ["mouse", "session"]
     assert list(db.keys()) == ["m1"]
     assert list(db["m1"]["children"].keys()) == ["s1"]
+
+
+def test_get_handles_missing_and_none_attributes(tmp_path):
+    db_file = tmp_path / "null_attrs.json"
+    db_file.write_text(
+        json.dumps(
+            {
+                "m1": {"id": "1", "type": "mouse", "name": "m1", "attributes": None},
+                "m2": {"id": "2", "type": "mouse", "name": "m2"},
+                "m3": {
+                    "id": "3",
+                    "type": "mouse",
+                    "name": "m3",
+                    "attributes": {"tag": "hit"},
+                },
+            }
+        )
+    )
+    sess = flm.OfflineFlexilims(db_file)
+    res = sess.get(datatype="mouse", query_key="tag", query_value="hit")
+    assert [e["id"] for e in res] == ["3"]
+
+    updated = sess.update_one(id="1", datatype="mouse", attributes={"tag": "added"})
+    assert updated["attributes"] == {"tag": "added"}
