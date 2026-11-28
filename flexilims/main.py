@@ -505,15 +505,10 @@ class Flexilims(object):
     def project_id(self, value):
         if value is not None:
             value = str(value)
-            try:
-                int(value, 16)
-            except ValueError:
+            if not re.fullmatch(r"[0-9a-fA-F]{24}", value):
                 raise FlexilimsError(
-                    "project_id must be a hexadecimal project id. Got %s" % value
-                )
-            if len(value) != 24:
-                raise FlexilimsError(
-                    "project_id must be a 24 characters long project id. Got %s" % value
+                    "project_id must be a 24-character hexadecimal string. Got %s"
+                    % value
                 )
         self._project_id = value
 

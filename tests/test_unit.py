@@ -259,6 +259,41 @@ def test_safe_execute_validates_mode_before_calling_function():
     fn.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "bad_project_id",
+    [
+        "not_hex",
+        "a" * 23,
+        "a" * 25,
+        "-" + "0" * 23,
+        "+" + "0" * 23,
+        "0x" + "0" * 22,
+        " " * 23 + "1",
+        "a" * 11 + "_" + "a" * 12,
+        "a" * 24 + "\n",
+    ],
+)
+def test_project_id_rejects_invalid_hex_strings(bad_project_id):
+    with pytest.raises(FlexilimsError, match="24-character hexadecimal"):
+        Flexilims(
+            "user",
+            "pw",
+            project_id=bad_project_id,
+            token={"Authorization": "Bearer tok"},
+        )
+
+
+def test_project_id_accepts_valid_hex_and_none():
+    sess = Flexilims(
+        "user", "pw", project_id=None, token={"Authorization": "Bearer tok"}
+    )
+    assert sess.project_id is None
+    sess.project_id = "606df1ac08df4d77c72c9aa4"
+    assert sess.project_id == "606df1ac08df4d77c72c9aa4"
+    sess.project_id = "606DF1AC08DF4D77C72C9AA4"
+    assert sess.project_id == "606DF1AC08DF4D77C72C9AA4"
+
+
 def test_format_results_does_not_mutate_input():
     results = [{"id": "1", "name": "m1", "attributes": {"a": 10}}]
     df1 = format_results(results)
