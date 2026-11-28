@@ -74,44 +74,48 @@ To connect to flexilims you must be on the Crick network (or vpn to it). Your fl
 
 The simplest way to do that is to create a `Flexilims` object that will handle the authentication. It can also have a default project to avoid re-entering the id at every request.
 
-```
+```python
 import flexilims.main as flm
 
-session = flm.Flexilims(username='MyUserName', password='Password', project_id='hexcode000000000')
+session = flm.Flexilims(
+    username="MyUserName",
+    password="Password",
+    project_id="000000000000000000000000",
+)
 ```
 
 
 ### Reading data: Get request
 
-The `session` can then be use to get data of any type:
+The `session` can then be used to get data of any type:
 
-```
+```python
 # Get request:
-results = session.get(datatype='mouse')
+results = session.get(datatype="mouse")
 ```
 
-`results` will be a list of dictionary with each element being one `mouse` in that case.
+`results` will be a list of dictionaries with each element being one `mouse` in that case.
 You can specify the `project_id` in the call to get if you didn't set it at session
 creation (or if you want to access a different project for this request). It is possible
 to query a selection of the datatype, see docstring for documentation.
 
-You can also restrict the number of results using the `limit` parameter, or search for
-entities across all projects by setting `cross_project_entity=True`:
+You can paginate results using `limit` and `offset`, or search for entities across all
+projects by setting `cross_project_entity=True`:
 
 ```python
-# Limit the results to 10 entries:
-results = session.get(datatype="session", limit=10)
+# Limit and paginate results:
+results = session.get(datatype="session", limit=10, offset=20)
 
 # Get entities across all projects:
 results = session.get(datatype="mouse", cross_project_entity=True)
 ```
 
 The database is hierarchical, each entity has an origin. The list of children from one
-entity can get obtained using `get_children`:
+entity can be obtained using `get_children`:
 
-```
+```python
 # Get the database entries for all children of one entity
-children = session.get_children(id='hexcode000000000')
+children = session.get_children(id="000000000000000000000000")
 ```
 
 ## Add new data: post request
@@ -147,9 +151,27 @@ This should print something like:
 ```
 That's obviously dangerous as you rarely want to have the same `new_value` for everyone. You can select which element to update by using the `query_key`/`query_value` pair but that can query only attributes.
 
+```python
+rep = session.update_many(
+    datatype="session",
+    query_key="test_uniq",
+    query_value="unique",
+    update_key="test_uniq",
+    update_value="unique",
+)
 ```
-rep = session.update_many(datatype='session', query_key='test_uniq', query_value='unique',
-                          update_key='test_uniq', update_value='unique')
+
+### Deleting data: delete request
+
+You can delete a single entity by its hexadecimal `id`, or delete all direct children of a
+given `datatype` under an `origin_name` (non-recursive):
+
+```python
+# Delete a single entity by id
+session.delete(id="000000000000000000000000")
+
+# Delete all direct 'recording' children of 'my_session' in the current project
+session.delete(datatype="recording", origin_name="my_session")
 ```
 
 ### Offline Mode
@@ -167,7 +189,9 @@ from flexilims.offline import download_database
 
 # Credentials are required to download the database
 session = flm.Flexilims(
-    username="MyUserName", password="Password", project_id="hexcode000000000"
+    username="MyUserName",
+    password="Password",
+    project_id="000000000000000000000000",
 )
 
 # Download the database, here only mouse and session datatypes
@@ -203,7 +227,7 @@ with `edit_file=True`.
 ```python
 session = OfflineFlexilims("my_database.json", edit_file=True)
 # This will modify the file 'my_database.json'
-session.update_one(id="hexcode000000000", name="new_name")
+session.update_one(id="000000000000000000000000", name="new_name")
 ```
 
 #### Caching
@@ -233,10 +257,6 @@ Returns all children from an entity
 #### Get project info
 
 List existing projects and their attributes
-
-# Testing
-
-Tests require `flexiznam` to get the password.
 
 ## Contributing
 

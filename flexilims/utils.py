@@ -27,7 +27,7 @@ class NameNotUniqueError(FlexilimsError, IOError):
 
 
 class AuthenticationError(Exception):
-    """Error 403 when authenticating"""
+    """Authentication or authorization error (HTTP 401/403)."""
 
     pass
 

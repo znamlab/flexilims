@@ -13,13 +13,10 @@ from collections import defaultdict
 from copy import deepcopy
 from warnings import warn
 
-import pandas as pd
-
 from flexilims.utils import (
     FlexilimsError,
     NameNotUniqueError,
     check_flexilims_validity,
-    format_results,
 )
 
 logger = logging.getLogger(__name__)
@@ -48,8 +45,8 @@ class OfflineFlexilims(object):
 
         Args:
             json_file: path to the json file
-            project_id (optional): hexadecimal id of the project. Not used in offline
-                mode, provided for compatibility with the online version.
+            project_id (optional): hexadecimal id of the project. Used as the default
+                project filter in `get()` and assigned to entities created via `post()`.
             edit_file (optional): if True, the file will be editable. Otherwise, only
                 the loaded data will be affected. Default to False.
 
@@ -88,10 +85,6 @@ class OfflineFlexilims(object):
         self._flat_cache = None
         self._flat_cache_with_children = None
         self._entity_index = None
-
-    def _format_dataframe(self):
-        entities = self._flat_data()
-        return pd.DataFrame(format_results(entities))
 
     def _flat_data(self, keep_children=False):
         """Flatten the json data to a list of dict.
@@ -429,7 +422,8 @@ class OfflineFlexilims(object):
             datatype: entity type on flexilims
             name: name of the entity. Must be unique
             attributes: dictionary of attributes for the entity
-            project_id: Not used in offline mode
+            project_id: hexadecimal project id. Defaults to `self.project_id` if None;
+                stored on the created entity and used to scope name uniqueness.
             origin_id: (optional) hexadecimal id of the origin for this entity
             strict_validation: Not used in offline mode
 
