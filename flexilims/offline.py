@@ -508,6 +508,8 @@ def download_database(flexilims_session, types, verbose=True):
 
     if isinstance(types, str):
         types = [types]
+    else:
+        types = list(dict.fromkeys(types))
 
     all_data = []
     for datatype in types:

@@ -905,3 +905,29 @@ def test_duplicate_name_error_matches_online_api(json_copy):
         sess.post(datatype="mouse", name="test_mouse", attributes={})
     assert isinstance(exc_info.value, FlexilimsError)
     assert "already exist in the project " in exc_info.value.args[0]
+
+
+def test_download_database_deduplicates_types():
+    from flexilims.offline import download_database
+
+    class TrackingSession:
+        def __init__(self):
+            self.queried_types = []
+            self.data = {
+                "mouse": [
+                    {"id": "m1", "type": "mouse", "name": "m1", "origin_id": None}
+                ],
+                "session": [
+                    {"id": "s1", "type": "session", "name": "s1", "origin_id": "m1"}
+                ],
+            }
+
+        def get(self, datatype, limit=1000, offset=0):
+            self.queried_types.append(datatype)
+            return self.data.get(datatype, [])[offset : offset + limit]
+
+    sess = TrackingSession()
+    db = download_database(sess, types=["mouse", "session", "mouse"], verbose=False)
+    assert sess.queried_types == ["mouse", "session"]
+    assert list(db.keys()) == ["m1"]
+    assert list(db["m1"]["children"].keys()) == ["s1"]
