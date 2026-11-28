@@ -480,7 +480,9 @@ def parse_error(error_message):
     )
     m = re.search(pattern=regexp, string=error_message, flags=re.DOTALL)
     if m is None:
-        raise ValueError("Could not parse the Flexilims error response")
+        # Not the expected html page. Return the raw message rather than crashing so
+        # that callers still get an IOError carrying what the server said.
+        return {"type": "unknown", "message": error_message, "description": ""}
     return {name: v for name, v in zip(("type", "message", "description"), m.groups())}
 
 

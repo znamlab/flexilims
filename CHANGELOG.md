@@ -1,5 +1,8 @@
 # Unreleased
 
+Bugfixes:
+- Restore the `parse_error` fallback: a HTTP 400 reply that is not the expected HTML error page raises an `IOError` carrying the raw server message again, instead of a `ValueError` that hid it (and escaped callers catching `OSError`, such as flexiznam).
+
 Changes:
 - Remove the obsolete whitespace `UserWarning` from `check_flexilims_validity` (attribute names containing spaces are supported by both the FlexiLIMS API and Web UI).
 

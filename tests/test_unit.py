@@ -156,6 +156,24 @@ def test_parse_error_multiline_html():
     assert parsed["description"].strip() == "desc"
 
 
+def test_parse_error_unparseable_returns_raw_message():
+    parsed = parse_error(b'{"message": "duplicate name"}')
+    assert parsed == {
+        "type": "unknown",
+        "message": '{"message": "duplicate name"}',
+        "description": "",
+    }
+
+
+def test_handle_error_400_unparseable_raises_ioerror_with_body():
+    sess = Flexilims(
+        "user", "pw", project_id=PROJECT_ID, token={"Authorization": "Bearer tok"}
+    )
+    rep = _make_mock_response(status_code=400, content=b"plain text failure")
+    with pytest.raises(IOError, match="Error 400: plain text failure"):
+        sess.handle_error(rep)
+
+
 def test_handle_error_404_url_and_non_200_ok():
     sess = Flexilims(
         "user", "pw", project_id=PROJECT_ID, token={"Authorization": "Bearer tok"}
