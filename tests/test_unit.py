@@ -85,7 +85,7 @@ def test_online_update_validation_and_non_mutation():
 
     # update_many checks `update_key`
     with pytest.raises(FlexilimsError):
-        sess.update_many(datatype="mouse", update_key="bad.name", update_value=1)
+        sess.update_many(datatype="mouse", update_key="bad.name", update_value="1")
 
     # Caller's dict is not mutated by post() or update_one()
     attrs = {"nullable": None}
@@ -93,6 +93,79 @@ def test_online_update_validation_and_non_mutation():
     assert attrs["nullable"] is None
     sess.update_one(id="abc", datatype="mouse", attributes=attrs)
     assert attrs["nullable"] is None
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"datatype": 1, "update_key": "k", "update_value": "v"},
+        {"datatype": "session", "update_key": 1, "update_value": "v"},
+        {"datatype": "session", "update_key": "k", "update_value": 42},
+        {"datatype": "session", "update_key": "k", "update_value": False},
+        {"datatype": "session", "update_key": "k", "update_value": None},
+        {"datatype": "session", "update_key": "k", "update_value": ["a"]},
+        {
+            "datatype": "session",
+            "update_key": "k",
+            "update_value": "v",
+            "query_key": 1,
+        },
+        {
+            "datatype": "session",
+            "update_key": "k",
+            "update_value": "v",
+            "query_key": "q",
+            "query_value": 42,
+        },
+        {
+            "datatype": "session",
+            "update_key": "k",
+            "update_value": "v",
+            "project_id": 123,
+        },
+    ],
+)
+def test_update_many_rejects_non_str_by_default(kwargs):
+    sess = Flexilims(
+        "user", "pw", project_id=PROJECT_ID, token={"Authorization": "Bearer tok"}
+    )
+    sess.session = MagicMock()
+    sess.session.put.return_value = _make_mock_response(content=b"updated")
+
+    with pytest.raises(TypeError, match="allow_non_str=True"):
+        sess.update_many(**kwargs)
+    sess.session.put.assert_not_called()
+
+
+def test_update_many_allow_non_str():
+    sess = Flexilims(
+        "user", "pw", project_id=PROJECT_ID, token={"Authorization": "Bearer tok"}
+    )
+    sess.session = MagicMock()
+    sess.session.put.return_value = _make_mock_response(content=b"updated")
+
+    res = sess.update_many(
+        datatype="session",
+        update_key="count",
+        update_value=42,
+        query_key="flag",
+        query_value=False,
+        allow_non_str=True,
+    )
+    assert res == "updated"
+    params = sess.session.put.call_args.kwargs["params"]
+    assert params["update_value"] == 42
+    assert params["query_value"] is False
+
+
+def test_update_many_rejects_empty_string_update_value():
+    sess = Flexilims(
+        "user", "pw", project_id=PROJECT_ID, token={"Authorization": "Bearer tok"}
+    )
+    sess.session = MagicMock()
+    with pytest.raises(ValueError, match="update_one"):
+        sess.update_many(datatype="session", update_key="note", update_value="")
+    sess.session.put.assert_not_called()
 
 
 def test_requests_pass_timeout():

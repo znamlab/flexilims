@@ -54,7 +54,7 @@ Some types are converted by `flexilims` or by the server and come back as a diff
 | `update_many()` | Rejected (HTTP 400) | N/A | Rejected (HTTP 400) |
 
 - Note that `update_one()` replaces a nested `dict` wholesale rather than deep-merging it.
-- `update_many()` passes `update_value` as a URL query parameter: all values are stored as **strings** (e.g., `42` becomes `"42"`, `False` becomes `"False"`), and empty/null values (`None`, `NaN`, `""`, `[]`, `{}`) are rejected by the server with HTTP 400 (even with `allow_nulls=true`). Use `update_one()` to clear attributes to `None`.
+- `update_many()` passes `update_value` and `query_value` as URL query parameters: all updated values are stored as **strings** (e.g., `42` becomes `"42"`, `False` becomes `"False"`), and `query_value` only matches **string-typed** attributes (e.g., `query_value="42"` will not match a stored integer `42`). Empty/null values (`None`, `NaN`, `""`, `[]`, `{}`) are rejected by the server with HTTP 400 (even with `allow_nulls=true`). By default, `update_many()` raises `TypeError` for non-`str` arguments (pass `allow_non_str=True` to bypass) and `ValueError` for `update_value=""`. Use `update_one()` for typed values or to clear attributes to `None`.
 
 ### Invalid types
 
