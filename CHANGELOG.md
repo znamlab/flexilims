@@ -4,6 +4,7 @@ Breaking changes:
 - `Flexilims.update_many()` now raises `TypeError` by default if passed non-`str` arguments (since the `update-many` endpoint only stores and matches string values; pass `allow_non_str=True` to bypass this check) and raises `ValueError` when `update_value=""` (rejected by the server; use `update_one()` instead).
 
 Bugfixes:
+- Validate `mode` before executing the HTTP request in `Flexilims.safe_execute()`, avoiding running a potentially mutating request before raising `ValueError`.
 - Restore the `parse_error` fallback: a HTTP 400 reply that is not the expected HTML error page raises an `IOError` carrying the raw server message again, instead of a `ValueError` that hid it (and escaped callers catching `OSError`, such as flexiznam).
 
 Changes:

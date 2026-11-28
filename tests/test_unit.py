@@ -249,6 +249,16 @@ def test_safe_execute_refreshes_token_on_401_and_403(status_code):
     mock_refresh.assert_called_once()
 
 
+def test_safe_execute_validates_mode_before_calling_function():
+    sess = Flexilims(
+        "user", "pw", project_id=PROJECT_ID, token={"Authorization": "Bearer tok"}
+    )
+    fn = MagicMock()
+    with pytest.raises(ValueError, match="mode must be 'json' or 'content'"):
+        sess.safe_execute("invalid", fn)
+    fn.assert_not_called()
+
+
 def test_format_results_does_not_mutate_input():
     results = [{"id": "1", "name": "m1", "attributes": {"a": 10}}]
     df1 = format_results(results)

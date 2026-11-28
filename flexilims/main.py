@@ -405,6 +405,8 @@ class Flexilims(object):
         Returns:
             json or content of the response
         """
+        if mode not in ("json", "content"):
+            raise ValueError("mode must be 'json' or 'content'")
         kwargs.setdefault("timeout", self.timeout)
         try:
             rep = function(*args, **kwargs)
@@ -418,10 +420,7 @@ class Flexilims(object):
             return handled
         if mode == "json":
             return rep.json()
-        elif mode == "content":
-            return rep.content.decode("utf8")
-        else:
-            raise ValueError("mode must be 'json' or 'content'")
+        return rep.content.decode("utf8")
 
     def delete(self, id=None, datatype=None, origin_name=None, project_id=None):
         """Delete an entity by id, or delete direct children by type and origin name.
