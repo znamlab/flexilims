@@ -11,36 +11,54 @@ This repository is defining python wrappers to use the API.
 
 This package contains a class with generic wrapper to the flexilims get/put/post request. It should not depend on particular local schema.
 
-## Valid data types
+## Valid data types and server behavior
 
-Data is sent via http requests containing a json-formatted body. All valid json should
-work, with some caveat for empty structures.
+Data for `post()` and `update_one()` is sent as JSON, while `update_many()` sends `update_value` as a URL query parameter. The FlexiLIMS server (Grails/MongoDB) enforces different rules for top-level vs. nested attributes and across endpoints.
 
-### Valid type (uploaded as is)
+### Valid types (uploaded as is)
 
-Most basic datatype work as expected. This includes:
+Most basic JSON-compatible datatypes work as expected in `post()` and `update_one()`:
 
-- `str` including empty strings.
-- Numbers, `int` or `float`.
-- `list` containing at least one element.
-- `dict` containing at least one element.
+- `str` (including empty strings `""`, with caveats in `update_one()` below).
+- Numbers (`int` or `float`, except `NaN`).
+- `bool`.
+- Non-empty `list` and non-empty `dict`.
 - Nested structures of the above.
 
-### Converted types
+### Converted types (`post()` and `update_one()`)
 
-Some types can be uploaded but will converted when uploaded to the database, and come
-back as a different type when using a `get` request.
+Some types are converted by `flexilims` or by the server and come back as a different type on a subsequent `get()` request:
 
-- A `tuple` becomes a `list`.
-- Empty `dict` are uploaded as `null` .
-- Empty `list` are uploaded as `null`.
+- `tuple` becomes a `list`.
+- `None` and `float("nan")` are **rejected by the server at all levels** (both top-level and nested) with HTTP 400 (`Can't find a codec for class ... JSONObject$Null`). `flexilims` automatically replaces them with `[]` before uploading so the server stores them as `null`.
+- Empty `dict` (`{}`) and empty `list` (`[]`) are accepted at all levels and stored as `null` (`None`) in the database.
+- **Note**: The immediate reply from `post()` and `update_one()` reflects the payload *before* persistence, so empty lists/dicts still appear as `[]`/`{}` in the reply and become `None` on subsequent `get()` calls.
 
-**Warning**: the reply from flexilims after a `post` request is sent before uploading the
-database, empty list and dictionaries are still present as such in this reply.
+### Attribute names (top-level vs. nested)
+
+- **Case sensitivity**:
+  - `post()` (`POST /save`) **lowercases all top-level attribute names** (e.g., `"CamelKey"` is stored as `"camelkey"`), while **preserving case inside nested dicts**.
+  - `update_one()` (`PUT /update-one`) and `update_many()` (`PUT /update-many`) **preserve attribute name case** at all levels. Updating `"CamelKey"` after posting `"CamelKey"` therefore creates a separate `"CamelKey"` attribute alongside `"camelkey"`.
+- **Allowed characters**:
+  - Spaces and most punctuation (e.g., `-`, `/`, `:`, `'`) are allowed at all levels.
+  - The MongoDB/BSON backend rejects keys containing `.` or starting with `$` at **all** levels (top-level and nested dicts) with HTTP 400 (`Invalid BSON field name`). `flexilims` enforces this same rule in `check_flexilims_validity()` so online and offline modes match.
+  - Values and entity `name`s have no character restrictions (e.g., `"PZAG23.3d"` is stored unchanged).
+
+### Empty strings (`""`) and `null` across endpoints
+
+| Endpoint | Top-level `""` | Nested `""` | `[]` / `{}` (or `None`/`NaN` via `flexilims`) |
+| --- | --- | --- | --- |
+| `post()` | Stored as `""` | Stored as `""` | Stored as `None` (at all levels) |
+| `update_one(allow_nulls=True)` *(default)* | Converted to `None` | Stored as `""` | Stored as `None` (at all levels) |
+| `update_one(allow_nulls=False)` | Ignored (not overwritten) | Stored as `""` | Stored as `None` (at all levels) |
+| `update_many()` | Rejected (HTTP 400) | N/A | Rejected (HTTP 400) |
+
+- Note that `update_one()` replaces a nested `dict` wholesale rather than deep-merging it.
+- `update_many()` passes `update_value` as a URL query parameter: all values are stored as **strings** (e.g., `42` becomes `"42"`, `False` becomes `"False"`), and empty/null values (`None`, `NaN`, `""`, `[]`, `{}`) are rejected by the server with HTTP 400 (even with `allow_nulls=true`). Use `update_one()` to clear attributes to `None`.
 
 ### Invalid types
 
-Trying to upload these types will raise an error.
+Trying to upload these types will raise an error:
 
 - `complex`
 - `set`/`frozenset`

@@ -25,17 +25,31 @@ def _make_mock_response(status_code=200, json_data=None, text="tok", content=b"o
     return rep
 
 
-def test_check_flexilims_validity_whitespace_and_nested_keys():
-    assert check_flexilims_validity({"has space": 1}) == {"has space": 1}
-    assert check_flexilims_validity({"has\ttab": 1}) == {"has\ttab": 1}
-    with pytest.raises(FlexilimsError):
-        check_flexilims_validity({"bad.key": 1})
+def test_check_flexilims_validity_bson_keys_and_values():
+    # Spaces, tabs, and non-BSON-restricted characters are allowed in keys
+    allowed = {
+        "has space": 1,
+        "has\ttab": 1,
+        "Cre-line": True,
+        "gene/allele": "wt",
+        "price$usd": 5,
+        "mouse_name": "PZAG23.3d",
+        "roi": {1: 2},
+        "cfg": {"Cre-line": True, "file": "scan.tif"},
+    }
+    assert check_flexilims_validity(allowed) == allowed
 
-    # Nested dict keys (e.g. filenames, hyphenated names, ints) are allowed
-    nested = check_flexilims_validity(
-        {"roi": {1: 2}, "cfg": {"file.tif": 1, "Cre-line": True}}
-    )
-    assert nested == {"roi": {1: 2}, "cfg": {"file.tif": 1, "Cre-line": True}}
+    # BSON-invalid keys ('.' anywhere or leading '$') are rejected at every level
+    for bad in (
+        {"bad.key": 1},
+        {"$bad": 1},
+        {"cfg": {"file.tif": 1}},
+        {"cfg": {"$op": 1}},
+        {"items": [{"nested.bad": 1}]},
+        {"items": [{"$nested": 1}]},
+    ):
+        with pytest.raises(FlexilimsError):
+            check_flexilims_validity(bad)
 
 
 def test_check_flexilims_validity_does_not_mutate_input():

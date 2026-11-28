@@ -4,6 +4,7 @@ Bugfixes:
 - Restore the `parse_error` fallback: a HTTP 400 reply that is not the expected HTML error page raises an `IOError` carrying the raw server message again, instead of a `ValueError` that hid it (and escaped callers catching `OSError`, such as flexiznam).
 
 Changes:
+- Update `check_flexilims_validity` to enforce only the MongoDB/BSON field-name rules accepted by the server: reject dict keys containing `.` or starting with `$` recursively at **all** nesting levels (including nested dicts, which previously went unchecked client-side and could be stored in `OfflineFlexilims`), while allowing other characters such as `-`, `/`, and `'`. Values and entity names are unaffected. `SPECIAL_CHARACTERS` remains exported in `flexilims.utils` for backwards compatibility.
 - Remove the obsolete whitespace `UserWarning` from `check_flexilims_validity` (attribute names containing spaces are supported by both the FlexiLIMS API and Web UI).
 
 Minor:

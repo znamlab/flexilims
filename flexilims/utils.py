@@ -36,34 +36,45 @@ def check_flexilims_validity(attributes, warn_case=False):
     """Check that the data can be uploaded to flexilims
 
     - Return a cleaned copy with None / NaN replaced by [] (does not mutate input)
-    - Crash if attribute names have special characters
-    - [optionally] Warn if attributes are not lowercase. This is a minor display issue;
-        attributes defined in the lab design page will always be displayed with the
-        same case.
+    - Crash if any dict key (top-level or nested) is invalid in MongoDB/BSON
+      (contains '.' or starts with '$')
+    - [optionally] Warn if top-level attribute names are not lowercase. This is a minor
+        display issue; attributes defined in the lab design page will always be
+        displayed with the same case.
 
     Args:
         attributes: dictionary to check
-        warn_case: if True, warn if attribute names are not lowercase
+        warn_case: if True, warn if top-level attribute names are not lowercase
 
     Returns:
         dict: cleaned copy of `attributes`
     """
     cleaned = deepcopy(attributes)
     _replace_nones(cleaned)
-    for attr_name in cleaned:
-        if not isinstance(attr_name, str):
-            continue
-        if SPECIAL_CHARACTERS.search(attr_name) is not None:
-            raise FlexilimsError(
-                "Attribute names cannot contain special "
-                "characters. `%s` is invalid" % attr_name
-            )
-        if not attr_name.islower() and warn_case:
-            warnings.warn(
-                "Warning. Attribute names are not case sensitive on the UI."
-                " `%s` might not appear online" % attr_name
-            )
+    _validate_bson_keys(cleaned)
+    if warn_case:
+        for attr_name in cleaned:
+            if isinstance(attr_name, str) and not attr_name.islower():
+                warnings.warn(
+                    "Warning. Attribute names are not case sensitive on the UI."
+                    " `%s` might not appear online" % attr_name
+                )
     return cleaned
+
+
+def _validate_bson_keys(obj):
+    """Recursively reject dict keys invalid in MongoDB/BSON ('.' or leading '$')."""
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            if isinstance(key, str) and ("." in key or key.startswith("$")):
+                raise FlexilimsError(
+                    "Attribute names cannot contain '.' or start with '$'. "
+                    "`%s` is invalid" % key
+                )
+            _validate_bson_keys(value)
+    elif isinstance(obj, (list, tuple)):
+        for item in obj:
+            _validate_bson_keys(item)
 
 
 def _replace_nones(attributes):

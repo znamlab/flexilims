@@ -724,8 +724,8 @@ def test_post_error():
                 attributes=dict(k=v, path="p"),
             )
 
-    now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    for bad_attr in ("plu+s", "I can't", ",", ".", "2**2"):
+    now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    for bad_attr in ("a.b", ".", "$bad"):
         with pytest.raises(FlexilimsError):
             sess.post(
                 datatype="session",
@@ -734,6 +734,22 @@ def test_post_error():
                 project_id=PROJECT_ID,
                 strict_validation=False,
             )
+
+    # Non-BSON-restricted characters (previously blocked by SPECIAL_CHARACTERS)
+    # are accepted by the server when strict_validation=False.
+    rep = sess.post(
+        datatype="session",
+        name="test_special_keys_%s" % now,
+        attributes={"plu+s": "ok", "I can't": "ok", "path": "o"},
+        project_id=PROJECT_ID,
+        strict_validation=False,
+    )
+    try:
+        fetched = sess.get(datatype="session", id=rep["id"])[0]
+        assert fetched["attributes"]["plu+s"] == "ok"
+        assert fetched["attributes"]["i can't"] == "ok"
+    finally:
+        sess.delete(rep["id"])
 
 
 @not_on_github
