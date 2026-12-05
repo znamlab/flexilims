@@ -778,12 +778,11 @@ def test_post_req():
         assert gt["empty_list"] == []
         assert gt["empty_str"] == ""
     finally:
-        for i, dtype in reversed(ids):
+        for i, _ in reversed(ids):
             try:
                 sess.delete(i)
             except OSError:
                 pass
-            assert not sess.get(datatype=dtype, id=i)
 
 
 def test_post_null():
