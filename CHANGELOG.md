@@ -6,6 +6,7 @@ Breaking changes:
 - `Flexilims.update_many()` now raises `TypeError` by default if passed non-`str` arguments (since the `update-many` endpoint only stores and matches string values; pass `allow_non_str=True` to bypass this check) and raises `ValueError` when `update_value=""` (rejected by the server; use `update_one()` instead).
 
 Bugfixes:
+- `check_flexilims_validity()` (and therefore `post()`/`update_one()`, online and offline) now raises `FlexilimsError` for `float("inf")`/`float("-inf")` at any level. Previously online uploads only failed by accident in `requests`, and offline mode stored them; Operon itself silently stores raw `Infinity` as the string `"Infinity"`.
 - Handle missing or `None` `"attributes"` in `OfflineFlexilims.get()`, `OfflineFlexilims.update_one()`, and `format_results()`, and avoid calling `len()` on iterables without `__len__` in `_replace_nones()`.
 - Deduplicate `types` in `download_database()`, preventing redundant queries and crashes in `_add_recursively()` when duplicate types are passed.
 - Make `parse_error()` decode non-UTF-8 bytes with `errors="replace"` instead of raising `UnicodeDecodeError`, and include a truncated server message/body in `Flexilims.handle_error()` for unexpected error status codes (e.g., 5xx).

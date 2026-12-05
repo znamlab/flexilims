@@ -6,7 +6,6 @@ from importlib import import_module
 
 import numpy as np
 import pytest
-import requests
 
 try:
     get_password = import_module("flexiznam.config.config_tools").get_password
@@ -837,7 +836,7 @@ def test_post_null():
         assert children[0]["attributes"]["null"] == "null"
 
         for bad_float in (float("inf"), float("-inf")):
-            with pytest.raises((ValueError, requests.exceptions.InvalidJSONError)):
+            with pytest.raises(FlexilimsError):
                 sess.post(
                     datatype="session",
                     name=f"test_inf_{now}",
@@ -845,8 +844,79 @@ def test_post_null():
                     origin_id=MOUSE_ID,
                     strict_validation=False,
                 )
+            with pytest.raises(FlexilimsError):
+                sess.update_one(
+                    id=rep["id"],
+                    datatype="session",
+                    attributes=dict(bad=[bad_float]),
+                    strict_validation=False,
+                )
     finally:
         for ent_id in reversed(created_ids):
+            try:
+                sess.delete(ent_id)
+            except OSError:
+                pass
+
+
+def test_operon_stores_raw_non_finite_as_strings():
+    """Document why `flexilims` must reject `inf` client-side.
+
+    `requests` refuses to encode NaN/inf, but Operon itself accepts the non-standard
+    JSON tokens `Infinity`, `-Infinity`, and `NaN` on both `/save` and
+    `/update-one` and silently stores them as *strings* (at all levels). Only
+    overflowing literals such as `1e400` are rejected ("JSON not valid").
+    """
+    sess = flm.Flexilims(
+        USERNAME, project_id=PROJECT_ID, password=password, base_url=TEST_URL
+    )
+    now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    headers = {"Content-Type": "application/json"}
+    raw_attrs = (
+        '{"path": "none", "inf": Infinity, "neginf": -Infinity, "nan": NaN,'
+        ' "nested": {"x": Infinity}, "list": [1, Infinity]}'
+    )
+    expected = {
+        "path": "none",
+        "inf": "Infinity",
+        "neginf": "-Infinity",
+        "nan": "NaN",
+        "nested": {"x": "Infinity"},
+        "list": [1, "Infinity"],
+    }
+    created_ids = []
+    try:
+        body = (
+            '{"type": "session", "name": "test_raw_inf_%s", "project_id": "%s",'
+            ' "origin_id": "%s", "attributes": %s}'
+            % (now, PROJECT_ID, MOUSE_ID, raw_attrs)
+        )
+        r = sess.session.post(TEST_URL + "save", data=body, headers=headers)
+        assert r.status_code == 200
+        ent_id = r.json()["id"]
+        created_ids.append(ent_id)
+        assert r.json()["attributes"] == expected
+        assert sess.get(datatype="session", id=ent_id)[0]["attributes"] == expected
+
+        r = sess.session.put(
+            TEST_URL + "update-one",
+            params=dict(type="session", id=ent_id),
+            data='{"attributes": {"upd": Infinity}}',
+            headers=headers,
+        )
+        assert r.status_code == 200
+        assert r.json()["attributes"]["upd"] == "Infinity"
+
+        r = sess.session.post(
+            TEST_URL + "save",
+            data=body.replace("test_raw_inf_", "test_raw_overflow_").replace(
+                "Infinity}", "1e400}", 1
+            ),
+            headers=headers,
+        )
+        assert r.status_code == 400
+    finally:
+        for ent_id in created_ids:
             try:
                 sess.delete(ent_id)
             except OSError:

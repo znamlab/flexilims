@@ -60,7 +60,7 @@ Some types are converted by `flexilims` before upload and come back as a differe
 
 Trying to upload these types will raise an error:
 
-- `float("inf")` and `float("-inf")`
+- `float("inf")` and `float("-inf")` (at any nesting level; `flexilims` raises `FlexilimsError` online and offline, because Operon would otherwise accept the non-standard JSON `Infinity` and silently store it as the string `"Infinity"`)
 - `complex`
 - `set`/`frozenset`
 - `bytes`
