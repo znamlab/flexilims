@@ -3,9 +3,9 @@
 [![CI](https://github.com/znamlab/flexilims/actions/workflows/python-uv-ci.yml/badge.svg)](https://github.com/znamlab/flexilims/actions/workflows/python-uv-ci.yml)
 [![Build and publish](https://github.com/znamlab/flexilims/actions/workflows/gitlab-pypi-publish.yml/badge.svg)](https://github.com/znamlab/flexilims/actions/workflows/gitlab-pypi-publish.yml)
 
-Flexilims is a laboratory database software written and maintained by the database team
-of the Crick. Flexilims web interface can be accessed at https://flexylims.thecrick.org/flexilims/. Mike Gavrielides wrote an API. The documentation is here https://flexylims.thecrick.org/flexilims/api/docs.
-This repository is defining python wrappers to use the API.
+Operon (the rebranded release of Flexilims) is a laboratory database software written and maintained by the database team
+of the Crick. The Operon web interface can be accessed at https://operon.thecrick.org/. Mike Gavrielides wrote an API. The documentation is here: https://operon.thecrick.org/api/docs.
+This repository defines Python wrappers to use the API.
 
 # flexilims
 
@@ -13,7 +13,7 @@ This package contains a class with generic wrapper to the flexilims get/put/post
 
 ## Valid data types and server behavior
 
-Data for `post()` and `update_one()` is sent as JSON, while `update_many()` sends `update_value` as a URL query parameter. The FlexiLIMS server (Grails/MongoDB) enforces different rules for top-level vs. nested attributes and across endpoints.
+Data for `post()` and `update_one()` is sent as JSON, while `update_many()` sends `update_value` as a URL query parameter. The Operon server (Grails/MongoDB) enforces different rules for top-level vs. nested attributes and across endpoints.
 
 ### Valid types (uploaded as is)
 
@@ -276,9 +276,10 @@ uv run ty check
 ```
 
 The default test suite is network-free. Tests marked `integration` access the
-Flexilims test service and are skipped unless explicitly enabled. To run them,
-connect to the Crick network (or VPN), install and configure `flexiznam` so it
-can retrieve your Flexilims credentials, then run:
+Operon test service (`http://operon.thecrick.test/api/`) and are skipped unless
+explicitly enabled. To run them, connect to the Crick network (or VPN), install
+and configure `flexiznam` so it can retrieve your Operon/Flexilims credentials,
+then run:
 
 ```bash
 uv run pytest --run-integration

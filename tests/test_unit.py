@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import flexilims.main
 from flexilims.main import DEFAULT_TIMEOUT, Flexilims, get_token, parse_error
 from flexilims.utils import (
     AuthenticationError,
@@ -50,6 +51,10 @@ def test_check_flexilims_validity_bson_keys_and_values():
     ):
         with pytest.raises(FlexilimsError):
             check_flexilims_validity(bad)
+
+
+def test_default_base_url():
+    assert flexilims.main.BASE_URL == "https://operon.thecrick.org/api/"
 
 
 def test_check_flexilims_validity_does_not_mutate_input():

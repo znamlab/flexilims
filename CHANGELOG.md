@@ -1,6 +1,7 @@
 # Unreleased
 
 Breaking changes:
+- Switch default `BASE_URL` from Flexylims (`https://flexylims.thecrick.org/flexilims/api/`) to Operon (`https://operon.thecrick.org/api/`).
 - `Flexilims.update_many()` now raises `TypeError` by default if passed non-`str` arguments (since the `update-many` endpoint only stores and matches string values; pass `allow_non_str=True` to bypass this check) and raises `ValueError` when `update_value=""` (rejected by the server; use `update_one()` instead).
 
 Bugfixes:
