@@ -11,36 +11,54 @@ This repository is defining python wrappers to use the API.
 
 This package contains a class with generic wrapper to the flexilims get/put/post request. It should not depend on particular local schema.
 
-## Valid data types
+## Valid data types and server behavior
 
-Data is sent via http requests containing a json-formatted body. All valid json should
-work, with some caveat for empty structures.
+Data for `post()` and `update_one()` is sent as JSON, while `update_many()` sends `update_value` as a URL query parameter. The FlexiLIMS server (Grails/MongoDB) enforces different rules for top-level vs. nested attributes and across endpoints.
 
-### Valid type (uploaded as is)
+### Valid types (uploaded as is)
 
-Most basic datatype work as expected. This includes:
+Most basic JSON-compatible datatypes work as expected in `post()` and `update_one()`:
 
-- `str` including empty strings.
-- Numbers, `int` or `float`.
-- `list` containing at least one element.
-- `dict` containing at least one element.
+- `str` (including empty strings `""`, with caveats in `update_one()` below).
+- Numbers (`int` or `float`, except `NaN`).
+- `bool`.
+- Non-empty `list` and non-empty `dict`.
 - Nested structures of the above.
 
-### Converted types
+### Converted types (`post()` and `update_one()`)
 
-Some types can be uploaded but will converted when uploaded to the database, and come
-back as a different type when using a `get` request.
+Some types are converted by `flexilims` or by the server and come back as a different type on a subsequent `get()` request:
 
-- A `tuple` becomes a `list`.
-- Empty `dict` are uploaded as `null` .
-- Empty `list` are uploaded as `null`.
+- `tuple` becomes a `list`.
+- `None` and `float("nan")` are **rejected by the server at all levels** (both top-level and nested) with HTTP 400 (`Can't find a codec for class ... JSONObject$Null`). `flexilims` automatically replaces them with `[]` before uploading so the server stores them as `null`.
+- Empty `dict` (`{}`) and empty `list` (`[]`) are accepted at all levels and stored as `null` (`None`) in the database.
+- **Note**: The immediate reply from `post()` and `update_one()` reflects the payload *before* persistence, so empty lists/dicts still appear as `[]`/`{}` in the reply and become `None` on subsequent `get()` calls.
 
-**Warning**: the reply from flexilims after a `post` request is sent before uploading the
-database, empty list and dictionaries are still present as such in this reply.
+### Attribute names (top-level vs. nested)
+
+- **Case sensitivity**:
+  - `post()` (`POST /save`) **lowercases all top-level attribute names** (e.g., `"CamelKey"` is stored as `"camelkey"`), while **preserving case inside nested dicts**.
+  - `update_one()` (`PUT /update-one`) and `update_many()` (`PUT /update-many`) **preserve attribute name case** at all levels. Updating `"CamelKey"` after posting `"CamelKey"` therefore creates a separate `"CamelKey"` attribute alongside `"camelkey"`.
+- **Allowed characters**:
+  - Spaces and most punctuation (e.g., `-`, `/`, `:`, `'`) are allowed at all levels.
+  - The MongoDB/BSON backend rejects keys containing `.` or starting with `$` at **all** levels (top-level and nested dicts) with HTTP 400 (`Invalid BSON field name`). `flexilims` enforces this same rule in `check_flexilims_validity()` so online and offline modes match.
+  - Values and entity `name`s have no character restrictions (e.g., `"PZAG23.3d"` is stored unchanged).
+
+### Empty strings (`""`) and `null` across endpoints
+
+| Endpoint | Top-level `""` | Nested `""` | `[]` / `{}` (or `None`/`NaN` via `flexilims`) |
+| --- | --- | --- | --- |
+| `post()` | Stored as `""` | Stored as `""` | Stored as `None` (at all levels) |
+| `update_one(allow_nulls=True)` *(default)* | Converted to `None` | Stored as `""` | Stored as `None` (at all levels) |
+| `update_one(allow_nulls=False)` | Ignored (not overwritten) | Stored as `""` | Stored as `None` (at all levels) |
+| `update_many()` | Rejected (HTTP 400) | N/A | Rejected (HTTP 400) |
+
+- Note that `update_one()` replaces a nested `dict` wholesale rather than deep-merging it.
+- `update_many()` passes `update_value` and `query_value` as URL query parameters: all updated values are stored as **strings** (e.g., `42` becomes `"42"`, `False` becomes `"False"`), and `query_value` only matches **string-typed** attributes (e.g., `query_value="42"` will not match a stored integer `42`). Empty/null values (`None`, `NaN`, `""`, `[]`, `{}`) are rejected by the server with HTTP 400 (even with `allow_nulls=true`). By default, `update_many()` raises `TypeError` for non-`str` arguments (pass `allow_non_str=True` to bypass) and `ValueError` for `update_value=""`. Use `update_one()` for typed values or to clear attributes to `None`.
 
 ### Invalid types
 
-Trying to upload these types will raise an error.
+Trying to upload these types will raise an error:
 
 - `complex`
 - `set`/`frozenset`
@@ -56,44 +74,48 @@ To connect to flexilims you must be on the Crick network (or vpn to it). Your fl
 
 The simplest way to do that is to create a `Flexilims` object that will handle the authentication. It can also have a default project to avoid re-entering the id at every request.
 
-```
+```python
 import flexilims.main as flm
 
-session = flm.Flexilims(username='MyUserName', password='Password', project_id='hexcode000000000')
+session = flm.Flexilims(
+    username="MyUserName",
+    password="Password",
+    project_id="000000000000000000000000",
+)
 ```
 
 
 ### Reading data: Get request
 
-The `session` can then be use to get data of any type:
+The `session` can then be used to get data of any type:
 
-```
+```python
 # Get request:
-results = session.get(datatype='mouse')
+results = session.get(datatype="mouse")
 ```
 
-`results` will be a list of dictionary with each element being one `mouse` in that case.
+`results` will be a list of dictionaries with each element being one `mouse` in that case.
 You can specify the `project_id` in the call to get if you didn't set it at session
 creation (or if you want to access a different project for this request). It is possible
 to query a selection of the datatype, see docstring for documentation.
 
-You can also restrict the number of results using the `limit` parameter, or search for
-entities across all projects by setting `cross_project_entity=True`:
+You can paginate results using `limit` and `offset`, or search for entities across all
+projects by setting `cross_project_entity=True`:
 
 ```python
-# Limit the results to 10 entries:
-results = session.get(datatype="session", limit=10)
+# Limit and paginate results:
+results = session.get(datatype="session", limit=10, offset=20)
 
 # Get entities across all projects:
 results = session.get(datatype="mouse", cross_project_entity=True)
 ```
 
 The database is hierarchical, each entity has an origin. The list of children from one
-entity can get obtained using `get_children`:
+entity can be obtained using `get_children`:
 
-```
+```python
 # Get the database entries for all children of one entity
-children = session.get_children(id='hexcode000000000')
+children = session.get_children(id="000000000000000000000000")
 ```
 
 ## Add new data: post request
@@ -129,9 +151,27 @@ This should print something like:
 ```
 That's obviously dangerous as you rarely want to have the same `new_value` for everyone. You can select which element to update by using the `query_key`/`query_value` pair but that can query only attributes.
 
+```python
+rep = session.update_many(
+    datatype="session",
+    query_key="test_uniq",
+    query_value="unique",
+    update_key="test_uniq",
+    update_value="unique",
+)
 ```
-rep = session.update_many(datatype='session', query_key='test_uniq', query_value='unique',
-                          update_key='test_uniq', update_value='unique')
+
+### Deleting data: delete request
+
+You can delete a single entity by its hexadecimal `id`, or delete all direct children of a
+given `datatype` under an `origin_name` (non-recursive):
+
+```python
+# Delete a single entity by id
+session.delete(id="000000000000000000000000")
+
+# Delete all direct 'recording' children of 'my_session' in the current project
+session.delete(datatype="recording", origin_name="my_session")
 ```
 
 ### Offline Mode
@@ -149,7 +189,9 @@ from flexilims.offline import download_database
 
 # Credentials are required to download the database
 session = flm.Flexilims(
-    username="MyUserName", password="Password", project_id="hexcode000000000"
+    username="MyUserName",
+    password="Password",
+    project_id="000000000000000000000000",
 )
 
 # Download the database, here only mouse and session datatypes
@@ -185,7 +227,7 @@ with `edit_file=True`.
 ```python
 session = OfflineFlexilims("my_database.json", edit_file=True)
 # This will modify the file 'my_database.json'
-session.update_one(id="hexcode000000000", name="new_name")
+session.update_one(id="000000000000000000000000", name="new_name")
 ```
 
 #### Caching
@@ -215,10 +257,6 @@ Returns all children from an entity
 #### Get project info
 
 List existing projects and their attributes
-
-# Testing
-
-Tests require `flexiznam` to get the password.
 
 ## Contributing
 

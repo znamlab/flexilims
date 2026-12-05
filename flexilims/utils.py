@@ -8,7 +8,6 @@ from copy import deepcopy
 import pandas as pd
 
 SPECIAL_CHARACTERS = re.compile(r'[\',\.@"+=\-!#$%^&*<>?/\|}{~:]')
-WHITESPACE = re.compile(r"\s")
 
 
 class FlexilimsError(Exception):
@@ -17,8 +16,18 @@ class FlexilimsError(Exception):
     pass
 
 
+class NameNotUniqueError(FlexilimsError, IOError):
+    """An entity with this name already exists in the project.
+
+    Also an `IOError` so that offline mode raises the same exception type as the online
+    API (which reports duplicates as an `IOError` on HTTP 400).
+    """
+
+    pass
+
+
 class AuthenticationError(Exception):
-    """Error 403 when authenticating"""
+    """Authentication or authorization error (HTTP 401/403)."""
 
     pass
 
@@ -27,40 +36,45 @@ def check_flexilims_validity(attributes, warn_case=False):
     """Check that the data can be uploaded to flexilims
 
     - Return a cleaned copy with None / NaN replaced by [] (does not mutate input)
-    - Warn if attribute names have whitespace characters
-    - Crash if attribute names have special characters
-    - [optionally] Warn if attributes are not lowercase. This is a minor display issue;
-        attributes defined in the lab design page will always be displayed with the
-        same case.
+    - Crash if any dict key (top-level or nested) is invalid in MongoDB/BSON
+      (contains '.' or starts with '$')
+    - [optionally] Warn if top-level attribute names are not lowercase. This is a minor
+        display issue; attributes defined in the lab design page will always be
+        displayed with the same case.
 
     Args:
         attributes: dictionary to check
-        warn_case: if True, warn if attribute names are not lowercase
+        warn_case: if True, warn if top-level attribute names are not lowercase
 
     Returns:
         dict: cleaned copy of `attributes`
     """
     cleaned = deepcopy(attributes)
     _replace_nones(cleaned)
-    for attr_name in cleaned:
-        if not isinstance(attr_name, str):
-            continue
-        if SPECIAL_CHARACTERS.search(attr_name) is not None:
-            raise FlexilimsError(
-                "Attribute names cannot contain special "
-                "characters. `%s` is invalid" % attr_name
-            )
-        if not attr_name.islower() and warn_case:
-            warnings.warn(
-                "Warning. Attribute names are not case sensitive on the UI."
-                " `%s` might not appear online" % attr_name
-            )
-        if WHITESPACE.search(attr_name) is not None:
-            warnings.warn(
-                "Warning. Attribute names should not contain white "
-                "characters. `%s` might not appear online" % attr_name
-            )
+    _validate_bson_keys(cleaned)
+    if warn_case:
+        for attr_name in cleaned:
+            if isinstance(attr_name, str) and not attr_name.islower():
+                warnings.warn(
+                    "Warning. Attribute names are not case sensitive on the UI."
+                    " `%s` might not appear online" % attr_name
+                )
     return cleaned
+
+
+def _validate_bson_keys(obj):
+    """Recursively reject dict keys invalid in MongoDB/BSON ('.' or leading '$')."""
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            if isinstance(key, str) and ("." in key or key.startswith("$")):
+                raise FlexilimsError(
+                    "Attribute names cannot contain '.' or start with '$'. "
+                    "`%s` is invalid" % key
+                )
+            _validate_bson_keys(value)
+    elif isinstance(obj, (list, tuple)):
+        for item in obj:
+            _validate_bson_keys(item)
 
 
 def _replace_nones(attributes):
@@ -86,7 +100,7 @@ def _replace_nones(attributes):
         elif isinstance(v, list):
             _cleanlist(v)
         # we might have an empty dictionary or empty list
-        if hasattr(v, "__iter__") and (not isinstance(v, str)) and (not len(v)):
+        if isinstance(v, (dict, list)) and not v:
             print(
                 "Warning: %s is an empty structure and will be uploaded as `None`" % k
             )
@@ -143,7 +157,7 @@ def format_results(results):
     formatted = []
     for result in results:
         row = {k: v for k, v in result.items() if k != "attributes"}
-        for attr_name, attr_value in result["attributes"].items():
+        for attr_name, attr_value in (result.get("attributes") or {}).items():
             if attr_name in row:
                 raise FlexilimsError(
                     "An entity should not have %s as attribute" % attr_name

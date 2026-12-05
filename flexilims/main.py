@@ -250,28 +250,79 @@ class Flexilims(object):
         query_value=None,
         project_id=None,
         strict_validation=False,
+        allow_non_str=False,
     ):
         """Update many existing entity
 
         Args:
             datatype: entity type on flexilims, used to find the entity to update
             update_key: attribute that you want to update
-            update_value: new value for the attributes
+            update_value: new value for the attributes (must be a str unless
+                `allow_non_str=True`, as the `update-many` endpoint only stores strings)
             query_key (optional): attribute to select which entries to update
             query_value (optional): valid value for query_key
             project_id (optional): hexadecimal project id. Use self.project if None.
             strict_validation: (False by default) if True, check that all attributes
                                are defined in the lab settings (note: not listed in the
                                current `update-many` API docs)
+            allow_non_str: (False by default) if False, raise `TypeError` if any
+                provided argument is not a `str`. Set to True to bypass this check.
 
         Returns: reply from flexilims
         """
 
         if project_id is None:
             project_id = self.project_id
+        if not allow_non_str:
+            if not isinstance(update_value, str):
+                raise TypeError(
+                    "`update_value` must be a str in `update_many` "
+                    f"(got {type(update_value).__name__}). The `update-many` endpoint "
+                    "only stores string values; pass `allow_non_str=True` to bypass "
+                    "this check."
+                )
+            if query_value is not None and not isinstance(query_value, str):
+                raise TypeError(
+                    "`query_value` must be a str in `update_many` "
+                    f"(got {type(query_value).__name__}). The `update-many` endpoint "
+                    "only matches string-typed attributes; pass `allow_non_str=True` "
+                    "to bypass this check."
+                )
+            for arg_name, arg_val in (
+                ("datatype", datatype),
+                ("update_key", update_key),
+            ):
+                if not isinstance(arg_val, str):
+                    raise TypeError(
+                        f"`{arg_name}` must be a str in `update_many` "
+                        f"(got {type(arg_val).__name__}); pass `allow_non_str=True` "
+                        "to bypass this check."
+                    )
+            for arg_name, arg_val in (
+                ("query_key", query_key),
+                ("project_id", project_id),
+            ):
+                if arg_val is not None and not isinstance(arg_val, str):
+                    raise TypeError(
+                        f"`{arg_name}` must be a str in `update_many` "
+                        f"(got {type(arg_val).__name__}); pass `allow_non_str=True` "
+                        "to bypass this check."
+                    )
+        if update_value == "":
+            raise ValueError(
+                "`update_value` cannot be an empty string in `update_many` "
+                "(rejected by the server); use `update_one()` to clear attributes "
+                "to None."
+            )
         for n, w in zip(["update_key", "query_key"], [update_key, query_key]):
-            if (w is not None) and (w.lower() != w):
-                warnings.warn("`%s` should probably be lower case. Trying anyways" % n)
+            if isinstance(w, str) and (w.lower() != w):
+                warnings.warn(
+                    f"`{n}` ({w!r}) is not lowercase. Attributes created by `post()` "
+                    "are stored lowercase, so `update_many()` will create or match "
+                    f"a separate {w!r} attribute.",
+                    UserWarning,
+                    stacklevel=2,
+                )
         cleaned = check_flexilims_validity({update_key: update_value})
         params = dict(
             type=datatype,
@@ -354,6 +405,8 @@ class Flexilims(object):
         Returns:
             json or content of the response
         """
+        if mode not in ("json", "content"):
+            raise ValueError("mode must be 'json' or 'content'")
         kwargs.setdefault("timeout", self.timeout)
         try:
             rep = function(*args, **kwargs)
@@ -367,10 +420,7 @@ class Flexilims(object):
             return handled
         if mode == "json":
             return rep.json()
-        elif mode == "content":
-            return rep.content.decode("utf8")
-        else:
-            raise ValueError("mode must be 'json' or 'content'")
+        return rep.content.decode("utf8")
 
     def delete(self, id=None, datatype=None, origin_name=None, project_id=None):
         """Delete an entity by id, or delete direct children by type and origin name.
@@ -445,7 +495,15 @@ class Flexilims(object):
             raise IOError("Page not found: %s" % url)
         if rep.status_code in (401, 403):
             raise AuthenticationError("Forbidden. Are you logged in?")
-        raise IOError("Unknown error with status code %d" % rep.status_code)
+        msg = ""
+        content = getattr(rep, "content", b"")
+        if content:
+            parsed = parse_error(content)["message"].strip()
+            if parsed:
+                if len(parsed) > 500:
+                    parsed = parsed[:500] + "..."
+                msg = f": {parsed}"
+        raise IOError(f"Unknown error with status code {rep.status_code}{msg}")
 
     @property
     def project_id(self):
@@ -455,15 +513,10 @@ class Flexilims(object):
     def project_id(self, value):
         if value is not None:
             value = str(value)
-            try:
-                int(value, 16)
-            except ValueError:
+            if not re.fullmatch(r"[0-9a-fA-F]{24}", value):
                 raise FlexilimsError(
-                    "project_id must be a hexadecimal project id. Got %s" % value
-                )
-            if len(value) != 24:
-                raise FlexilimsError(
-                    "project_id must be a 24 characters long project id. Got %s" % value
+                    "project_id must be a 24-character hexadecimal string. Got %s"
+                    % value
                 )
         self._project_id = value
 
@@ -474,13 +527,15 @@ def parse_error(error_message):
     The messages are html pages with a bold "Type", "Message" and "Description" fields
     """
     if isinstance(error_message, bytes):
-        error_message = error_message.decode("utf8")
+        error_message = error_message.decode("utf8", errors="replace")
     regexp = (
         ".*<b>Type</b>(.*)</p><p><b>Message</b>(.*)</p><p><b>Description</b>(.*)</p>"
     )
     m = re.search(pattern=regexp, string=error_message, flags=re.DOTALL)
     if m is None:
-        raise ValueError("Could not parse the Flexilims error response")
+        # Not the expected html page. Return the raw message rather than crashing so
+        # that callers still get an IOError carrying what the server said.
+        return {"type": "unknown", "message": error_message, "description": ""}
     return {name: v for name, v in zip(("type", "message", "description"), m.groups())}
 
 

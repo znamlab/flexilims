@@ -13,11 +13,25 @@ from collections import defaultdict
 from copy import deepcopy
 from warnings import warn
 
-import pandas as pd
-
-from flexilims.utils import FlexilimsError, check_flexilims_validity, format_results
+from flexilims.utils import (
+    FlexilimsError,
+    NameNotUniqueError,
+    check_flexilims_validity,
+)
 
 logger = logging.getLogger(__name__)
+
+
+def _name_not_unique(name, project_id=None):
+    """Build the error raised when `name` is already used.
+
+    The message mimics the online API ("... already exist in the project ...") so that
+    callers matching on it (e.g. flexiznam) behave the same online and offline.
+    """
+    project = project_id if project_id is not None else "offline"
+    return NameNotUniqueError(
+        f"Error 400: Entity {name} already exist in the project {project}."
+    )
 
 
 def _is_missing_origin(value):
@@ -31,8 +45,8 @@ class OfflineFlexilims(object):
 
         Args:
             json_file: path to the json file
-            project_id (optional): hexadecimal id of the project. Not used in offline
-                mode, provided for compatibility with the online version.
+            project_id (optional): hexadecimal id of the project. Used as the default
+                project filter in `get()` and assigned to entities created via `post()`.
             edit_file (optional): if True, the file will be editable. Otherwise, only
                 the loaded data will be affected. Default to False.
 
@@ -71,10 +85,6 @@ class OfflineFlexilims(object):
         self._flat_cache = None
         self._flat_cache_with_children = None
         self._entity_index = None
-
-    def _format_dataframe(self):
-        entities = self._flat_data()
-        return pd.DataFrame(format_results(entities))
 
     def _flat_data(self, keep_children=False):
         """Flatten the json data to a list of dict.
@@ -236,7 +246,7 @@ class OfflineFlexilims(object):
                 if date_created_operator == "lt" and not (el_date <= date_created):
                     continue
             if query_pairs is not None:
-                attrs = el.get("attributes", {})
+                attrs = el.get("attributes") or {}
                 if not all(k in attrs and attrs[k] == v for k, v in query_pairs):
                     continue
             if matched < start:
@@ -336,10 +346,10 @@ class OfflineFlexilims(object):
                     entity_project is None
                     or existing_el.get("project") == entity_project
                 ):
-                    raise FlexilimsError(f"Entity with name '{name}' already exists")
+                    raise _name_not_unique(name, entity_project)
             container, old_key = self._find_entity_container(id)
             if container is not None and name in container:
-                raise FlexilimsError(f"Entity with name '{name}' already exists")
+                raise _name_not_unique(name, entity_project)
             if container is not None and old_key is not None:
                 container[name] = container.pop(old_key)
             entity_to_update["name"] = name
@@ -347,7 +357,9 @@ class OfflineFlexilims(object):
         attr2change = {}
         if cleaned_attributes is not None:
             self._recur_clean(cleaned_attributes, attr2change, allow_nulls=allow_nulls)
-            entity_to_update.setdefault("attributes", {}).update(attr2change)
+            if entity_to_update.get("attributes") is None:
+                entity_to_update["attributes"] = {}
+            entity_to_update["attributes"].update(attr2change)
 
         if self._editable:
             print(f"Updating entity {entity_to_update['name']} in {self._json_file}")
@@ -412,7 +424,8 @@ class OfflineFlexilims(object):
             datatype: entity type on flexilims
             name: name of the entity. Must be unique
             attributes: dictionary of attributes for the entity
-            project_id: Not used in offline mode
+            project_id: hexadecimal project id. Defaults to `self.project_id` if None;
+                stored on the created entity and used to scope name uniqueness.
             origin_id: (optional) hexadecimal id of the origin for this entity
             strict_validation: Not used in offline mode
 
@@ -435,7 +448,7 @@ class OfflineFlexilims(object):
             if existing_el["name"] == name and (
                 project_id is None or existing_el.get("project") == project_id
             ):
-                raise FlexilimsError(f"Entity with name '{name}' already exists")
+                raise _name_not_unique(name, project_id)
 
         # Validate parent before allocating an id or mutating state
         parent = None
@@ -444,9 +457,9 @@ class OfflineFlexilims(object):
             if parent is None:
                 raise FlexilimsError(f"Origin entity with id '{origin_id}' not found")
             if name in parent.get("children", {}):
-                raise FlexilimsError(f"Entity with name '{name}' already exists")
+                raise _name_not_unique(name, project_id)
         elif name in self._json_data:
-            raise FlexilimsError(f"Entity with name '{name}' already exists")
+            raise _name_not_unique(name, project_id)
 
         json_data = dict(type=datatype, name=name, attributes=attr2change)
         if project_id is not None:
@@ -497,6 +510,8 @@ def download_database(flexilims_session, types, verbose=True):
 
     if isinstance(types, str):
         types = [types]
+    else:
+        types = list(dict.fromkeys(types))
 
     all_data = []
     for datatype in types:
@@ -609,7 +624,7 @@ class DummySession(object):
 
 
 if __name__ == "__main__":
-    import flexiznam as flz  # ty: ignore[unresolved-import]
+    import flexiznam as flz  # ty: ignore[import-not-found]
 
     import flexilims as flm
 

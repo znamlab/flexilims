@@ -1,3 +1,25 @@
+# Unreleased
+
+Breaking changes:
+- `Flexilims.update_many()` now raises `TypeError` by default if passed non-`str` arguments (since the `update-many` endpoint only stores and matches string values; pass `allow_non_str=True` to bypass this check) and raises `ValueError` when `update_value=""` (rejected by the server; use `update_one()` instead).
+
+Bugfixes:
+- Handle missing or `None` `"attributes"` in `OfflineFlexilims.get()`, `OfflineFlexilims.update_one()`, and `format_results()`, and avoid calling `len()` on iterables without `__len__` in `_replace_nones()`.
+- Deduplicate `types` in `download_database()`, preventing redundant queries and crashes in `_add_recursively()` when duplicate types are passed.
+- Make `parse_error()` decode non-UTF-8 bytes with `errors="replace"` instead of raising `UnicodeDecodeError`, and include a truncated server message/body in `Flexilims.handle_error()` for unexpected error status codes (e.g., 5xx).
+- Tighten `Flexilims.project_id` validation to require an exact 24-character hexadecimal string (`[0-9a-fA-F]{24}`), rejecting 24-character strings with spaces, signs, underscores, or `0x` prefixes that `int(..., 16)` previously accepted.
+- Validate `mode` before executing the HTTP request in `Flexilims.safe_execute()`, avoiding running a potentially mutating request before raising `ValueError`.
+- Restore the `parse_error` fallback: a HTTP 400 reply that is not the expected HTML error page raises an `IOError` carrying the raw server message again, instead of a `ValueError` that hid it (and escaped callers catching `OSError`, such as flexiznam).
+
+Changes:
+- Update `check_flexilims_validity` to enforce only the MongoDB/BSON field-name rules accepted by the server: reject dict keys containing `.` or starting with `$` recursively at **all** nesting levels (including nested dicts, which previously went unchecked client-side and could be stored in `OfflineFlexilims`), while allowing other characters such as `-`, `/`, and `'`. Values and entity names are unaffected. `SPECIAL_CHARACTERS` remains exported in `flexilims.utils` for backwards compatibility.
+- Remove the obsolete whitespace `UserWarning` from `check_flexilims_validity` (attribute names containing spaces are supported by both the FlexiLIMS API and Web UI).
+
+Minor:
+- Fix the `ptest` typo (should be `pytest`) in the uv `dev` dependency group, add `numpy` to it, remove the outdated `dev` optional-dependency extra, and make tox install the `dev` dependency group instead.
+- Run ruff and ty pre-commit hooks from the project's uv environment (replacing the pinned ruff-pre-commit and mypy hooks); bump ruff to 0.17.6 and ty to 0.0.112, and add pre-commit to the uv `dev` group.
+- Offline duplicate-name errors (`post` and renaming via `update_one`) now raise `NameNotUniqueError`, a subclass of both `FlexilimsError` and `IOError`, with a message matching the online API (`... already exist in the project ...`), so callers such as flexiznam handle name conflicts the same way online and offline.
+
 # v26.11.0
 
 Features:

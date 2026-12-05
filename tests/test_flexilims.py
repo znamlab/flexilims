@@ -14,7 +14,7 @@ except ImportError:
     get_password = None
 
 import flexilims as flm
-from flexilims.main import FlexilimsError
+from flexilims.utils import FlexilimsError
 
 pytestmark = pytest.mark.integration
 
@@ -35,23 +35,12 @@ if IN_GITHUB_ACTIONS or get_password is None:
         allow_module_level=True,
     )
 
-print("Are we in github actions?")
-print(os.getenv("GITHUB_ACTIONS"))
-print("------------------")
 
-not_on_github = pytest.mark.skipif(
-    IN_GITHUB_ACTIONS or get_password is None,
-    reason="Test requires the Crick network and flexiznam credentials.",
-)
-
-
-@not_on_github
 def test_token():
     tok = flm.get_token(USERNAME, password, base_url=TEST_URL)
     assert len(tok)
 
 
-@not_on_github
 def test_update_token():
     sess = flm.Flexilims(USERNAME, password, base_url=TEST_URL)
     ori_tok = sess.session.headers["Authorization"]
@@ -59,7 +48,6 @@ def test_update_token():
     assert sess.session.headers["Authorization"] != ori_tok
 
 
-@not_on_github
 def test_session_creation():
     sess = flm.Flexilims(USERNAME, password, base_url=TEST_URL)
     assert sess.project_id is None
@@ -73,7 +61,6 @@ def test_session_creation():
     assert sess.session.headers["Authorization"] == tok["Authorization"]
 
 
-@not_on_github
 def test_safe_execute():
     from flexilims.utils import AuthenticationError
 
@@ -92,7 +79,6 @@ def test_safe_execute():
     assert sess.session.headers["Authorization"] != "Bearer invalid_token"
 
 
-@not_on_github
 def test_unvalid_request():
     sess = flm.Flexilims(USERNAME, password, base_url=TEST_URL)
     sess.update_token()
@@ -113,7 +99,6 @@ def test_unvalid_request():
     assert err["message"] == err_msg + get_valid_fields
 
 
-@not_on_github
 def test_delete():
     sess = flm.Flexilims(USERNAME, password, project_id=PROJECT_ID, base_url=TEST_URL)
     # post something to delete it
@@ -132,7 +117,6 @@ def test_delete():
     assert dlm == "deleted successfully 0"
 
 
-@not_on_github
 def test_delete_by_origin_name():
     sess = flm.Flexilims(USERNAME, password, project_id=PROJECT_ID, base_url=TEST_URL)
     now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
@@ -186,7 +170,6 @@ def test_delete_by_origin_name():
                 pass
 
 
-@not_on_github
 def test_get_req():
     sess = flm.Flexilims(USERNAME, password, base_url=TEST_URL)
     # basic test
@@ -229,18 +212,13 @@ def test_get_req():
     r = sess.get(datatype="dataset", project_id=PROJECT_ID, name="test_dataset")
     assert (len(r) == 1) and (r[0]["name"] == "test_dataset")
     # test getting by name with no datatype
-    sess.get(project_id=PROJECT_ID, name="test_dataset")
+    r = sess.get(project_id=PROJECT_ID, name="test_dataset")
     assert (len(r) == 1) and (r[0]["name"] == "test_dataset")
-    r = sess.get(project_id=PROJECT_ID, name="test_dataset", datatype="dataset")
     # It works even without the project_id
     r = sess.get(datatype="dataset", name="test_dataset")
     assert (len(r) == 1) and (r[0]["name"] == "test_dataset")
-    r = sess.get(project_id=PROJECT_ID, name="test_dataset", datatype="dataset")
-    # It works even without the project_id
-    r = sess.get(datatype="dataset", name="test_dataset")
 
 
-@not_on_github
 def test_get_error():
     sess = flm.Flexilims(USERNAME, password, base_url=TEST_URL)
     with pytest.raises(OSError) as exc_info:
@@ -263,7 +241,6 @@ def test_get_error():
     )
 
 
-@not_on_github
 def test_get_children():
     sess = flm.Flexilims(
         USERNAME, project_id=PROJECT_ID, password=password, base_url=TEST_URL
@@ -273,7 +250,6 @@ def test_get_children():
     assert "test_session" in [c["name"] for c in ch]
 
 
-@not_on_github
 def test_get_children_error():
     sess = flm.Flexilims(
         USERNAME, project_id=PROJECT_ID, password=password, base_url=TEST_URL
@@ -286,7 +262,6 @@ def test_get_children_error():
     )
 
 
-@not_on_github
 def test_get_project_info():
     sess = flm.Flexilims(USERNAME, password=password, base_url=TEST_URL)
     pj = sess.get_project_info()
@@ -295,7 +270,6 @@ def test_get_project_info():
     assert all(["uuid" in p for p in pj])
 
 
-@not_on_github
 def test_update_one_errors():
     sess = flm.Flexilims(
         USERNAME, project_id=PROJECT_ID, password=password, base_url=TEST_URL
@@ -349,7 +323,6 @@ def test_update_one_errors():
     )
 
 
-@not_on_github
 def test_update_one():
     # test without project_id
     sess = flm.Flexilims(
@@ -479,7 +452,7 @@ def test_update_one():
         empty_list=[],
         empty_str="",
     )
-    rep = rep = sess.update_one(
+    rep = sess.update_one(
         id=entity_id,
         datatype="recording",
         strict_validation=False,
@@ -500,7 +473,6 @@ def test_update_one():
         assert isinstance(gt[k], expected)
 
 
-@not_on_github
 def test_update_many_req():
     sess = flm.Flexilims(
         USERNAME, project_id=PROJECT_ID, password=password, base_url=TEST_URL
@@ -511,7 +483,7 @@ def test_update_many_req():
     rep = sess.update_many(
         datatype="session",
         update_key="test_attribute",
-        update_value="new_value4dec",
+        update_value="new_value",
         query_key=None,
         query_value=None,
     )
@@ -548,7 +520,6 @@ def test_update_many_req():
     assert rep == "updated successfully 0 items of type dataset with is_raw=yes"
 
 
-@not_on_github
 def test_post_req():
     sess = flm.Flexilims(
         USERNAME, project_id=PROJECT_ID, password=password, base_url=TEST_URL
@@ -616,7 +587,6 @@ def test_post_req():
     print("Done")
 
 
-@not_on_github
 def test_post_null():
     sess = flm.Flexilims(
         USERNAME, project_id=PROJECT_ID, password=password, base_url=TEST_URL
@@ -637,7 +607,6 @@ def test_post_null():
     sess.delete(rep["id"])
 
 
-@not_on_github
 def test_post_error():
     sess = flm.Flexilims(USERNAME, password, base_url=TEST_URL)
     with pytest.raises(IOError):
@@ -724,8 +693,8 @@ def test_post_error():
                 attributes=dict(k=v, path="p"),
             )
 
-    now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    for bad_attr in ("plu+s", "I can't", ",", ".", "2**2"):
+    now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    for bad_attr in ("a.b", ".", "$bad"):
         with pytest.raises(FlexilimsError):
             sess.post(
                 datatype="session",
@@ -735,8 +704,23 @@ def test_post_error():
                 strict_validation=False,
             )
 
+    # Non-BSON-restricted characters (previously blocked by SPECIAL_CHARACTERS)
+    # are accepted by the server when strict_validation=False.
+    rep = sess.post(
+        datatype="session",
+        name="test_special_keys_%s" % now,
+        attributes={"plu+s": "ok", "I can't": "ok", "path": "o"},
+        project_id=PROJECT_ID,
+        strict_validation=False,
+    )
+    try:
+        fetched = sess.get(datatype="session", id=rep["id"])[0]
+        assert fetched["attributes"]["plu+s"] == "ok"
+        assert fetched["attributes"]["i can't"] == "ok"
+    finally:
+        sess.delete(rep["id"])
 
-@not_on_github
+
 def test_bool_attribute():
     """Adding an  updating boolean False had some issues"""
     sess = flm.Flexilims(
@@ -816,7 +800,6 @@ def test_bool_attribute():
     sess.delete(rep["id"])
 
 
-@not_on_github
 def test_case_insensitive():
     """It's unclear when flexilims allows to upload case sensitive attributes"""
     # Post will lower case everything:
@@ -855,7 +838,6 @@ def test_case_insensitive():
     assert "NewAttr" in rep2["attributes"]  # noqa: E712
 
 
-@not_on_github
 def test_multiproject():
     # Test that entity with same name across project can be retrieved
     name = "test_multiproject"
