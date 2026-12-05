@@ -871,7 +871,7 @@ def test_update_one_and_post_nested_flags_and_attr_validation():
     assert "top_empty" not in rep["attributes"]
     assert rep["attributes"]["nested"] == {"keep": 1, "drop_empty": ""}
 
-    # post forwards allow_strings=True to nested dicts
+    # post preserves empty strings at all levels
     created = sess.post(
         datatype="session",
         name="nested_empty_str_session",
