@@ -2,6 +2,7 @@
 
 Breaking changes:
 - Switch default `BASE_URL` from Flexylims (`https://flexylims.thecrick.org/flexilims/api/`) to Operon (`https://operon.thecrick.org/api/`).
+- `check_flexilims_validity()` and `OfflineFlexilims` now preserve `None`, `{}`, and `[]` natively instead of converting `None`/`NaN` to `[]` or coercing empty structures to `None`; `float("nan")` is now converted to `None`, the obsolete `[]`/empty-structure stdout warnings and offline list-update warning were removed, and `OfflineFlexilims.update_one(allow_nulls=False)` preserves nested `""` to match Operon.
 - `Flexilims.update_many()` now raises `TypeError` by default if passed non-`str` arguments (since the `update-many` endpoint only stores and matches string values; pass `allow_non_str=True` to bypass this check) and raises `ValueError` when `update_value=""` (rejected by the server; use `update_one()` instead).
 
 Bugfixes:
@@ -20,6 +21,9 @@ Minor:
 - Fix the `ptest` typo (should be `pytest`) in the uv `dev` dependency group, add `numpy` to it, remove the outdated `dev` optional-dependency extra, and make tox install the `dev` dependency group instead.
 - Run ruff and ty pre-commit hooks from the project's uv environment (replacing the pinned ruff-pre-commit and mypy hooks); bump ruff to 0.17.6 and ty to 0.0.112, and add pre-commit to the uv `dev` group.
 - Offline duplicate-name errors (`post` and renaming via `update_one`) now raise `NameNotUniqueError`, a subclass of both `FlexilimsError` and `IOError`, with a message matching the online API (`... already exist in the project ...`), so callers such as flexiznam handle name conflicts the same way online and offline.
+
+Docs & Tests:
+- Update `README.md` for Operon and adapt unit, offline, and live integration tests for the Operon test service (`http://operon.thecrick.test/api/`).
 
 # v26.11.0
 

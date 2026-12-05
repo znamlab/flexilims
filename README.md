@@ -19,20 +19,20 @@ Data for `post()` and `update_one()` is sent as JSON, while `update_many()` send
 
 Most basic JSON-compatible datatypes work as expected in `post()` and `update_one()`:
 
+- `None` (`null`).
 - `str` (including empty strings `""`, with caveats in `update_one()` below).
-- Numbers (`int` or `float`, except `NaN`).
+- Finite numbers (`int` or `float`, except `NaN`/`±inf`).
 - `bool`.
-- Non-empty `list` and non-empty `dict`.
+- `list` (including empty `[]`) and `dict` (including empty `{}`).
 - Nested structures of the above.
 
 ### Converted types (`post()` and `update_one()`)
 
-Some types are converted by `flexilims` or by the server and come back as a different type on a subsequent `get()` request:
+Some types are converted by `flexilims` before upload and come back as a different type on a subsequent `get()` request:
 
 - `tuple` becomes a `list`.
-- `None` and `float("nan")` are **rejected by the server at all levels** (both top-level and nested) with HTTP 400 (`Can't find a codec for class ... JSONObject$Null`). `flexilims` automatically replaces them with `[]` before uploading so the server stores them as `null`.
-- Empty `dict` (`{}`) and empty `list` (`[]`) are accepted at all levels and stored as `null` (`None`) in the database.
-- **Note**: The immediate reply from `post()` and `update_one()` reflects the payload *before* persistence, so empty lists/dicts still appear as `[]`/`{}` in the reply and become `None` on subsequent `get()` calls.
+- `float("nan")` is converted to `None` (`null`) at all levels by `flexilims` (since standard JSON/`requests` rejects `NaN`).
+- **Note**: Operon stores `None`, `{}`, and `[]` natively and preserves them on both immediate replies and subsequent `get()` calls.
 
 ### Attribute names (top-level vs. nested)
 
@@ -41,17 +41,17 @@ Some types are converted by `flexilims` or by the server and come back as a diff
   - `update_one()` (`PUT /update-one`) and `update_many()` (`PUT /update-many`) **preserve attribute name case** at all levels. Updating `"CamelKey"` after posting `"CamelKey"` therefore creates a separate `"CamelKey"` attribute alongside `"camelkey"`.
 - **Allowed characters**:
   - Spaces and most punctuation (e.g., `-`, `/`, `:`, `'`) are allowed at all levels.
-  - The MongoDB/BSON backend rejects keys containing `.` or starting with `$` at **all** levels (top-level and nested dicts) with HTTP 400 (`Invalid BSON field name`). `flexilims` enforces this same rule in `check_flexilims_validity()` so online and offline modes match.
+  - While Operon's `POST /save` no longer rejects `.` or `$` directly, `$`-prefixed keys still fail `update_one()` (HTTP 400 MongoDB `WriteError`) and `update_many()` (HTTP 500), and `.`-containing keys fail `get(query_key=...)` lookups and create nested dicts in `update_many()`. `flexilims` therefore continues to reject keys containing `.` or starting with `$` at **all** levels (top-level and nested dicts) in `check_flexilims_validity()`.
   - Values and entity `name`s have no character restrictions (e.g., `"PZAG23.3d"` is stored unchanged).
 
 ### Empty strings (`""`) and `null` across endpoints
 
-| Endpoint | Top-level `""` | Nested `""` | `[]` / `{}` (or `None`/`NaN` via `flexilims`) |
-| --- | --- | --- | --- |
-| `post()` | Stored as `""` | Stored as `""` | Stored as `None` (at all levels) |
-| `update_one(allow_nulls=True)` *(default)* | Converted to `None` | Stored as `""` | Stored as `None` (at all levels) |
-| `update_one(allow_nulls=False)` | Ignored (not overwritten) | Stored as `""` | Stored as `None` (at all levels) |
-| `update_many()` | Rejected (HTTP 400) | N/A | Rejected (HTTP 400) |
+| Endpoint | Top-level `""` | Nested `""` | `None` / `float("nan")` | `[]` / `{}` |
+| --- | --- | --- | --- | --- |
+| `post()` | `""` | `""` | `None` | `[]` / `{}` |
+| `update_one(allow_nulls=True)` *(default)* | `None` | `""` | `None` | `[]` / `{}` |
+| `update_one(allow_nulls=False)` | Ignored *(note: some attribute names may still trigger a server HTTP 500)* | `""` | `None` | `[]` / `{}` |
+| `update_many()` | Rejected (HTTP 400) | N/A | Rejected (`TypeError` / HTTP 400) | Rejected (`TypeError` / HTTP 400) |
 
 - Note that `update_one()` replaces a nested `dict` wholesale rather than deep-merging it.
 - `update_many()` passes `update_value` and `query_value` as URL query parameters: all updated values are stored as **strings** (e.g., `42` becomes `"42"`, `False` becomes `"False"`), and `query_value` only matches **string-typed** attributes (e.g., `query_value="42"` will not match a stored integer `42`). Empty/null values (`None`, `NaN`, `""`, `[]`, `{}`) are rejected by the server with HTTP 400 (even with `allow_nulls=true`). By default, `update_many()` raises `TypeError` for non-`str` arguments (pass `allow_non_str=True` to bypass) and `ValueError` for `update_value=""`. Use `update_one()` for typed values or to clear attributes to `None`.
@@ -60,11 +60,12 @@ Some types are converted by `flexilims` or by the server and come back as a diff
 
 Trying to upload these types will raise an error:
 
+- `float("inf")` and `float("-inf")`
 - `complex`
 - `set`/`frozenset`
 - `bytes`
 - `range`
-- Almost any other non built-in types (`np.array`, `pd.DataFrame`...)
+- Almost any other non built-in types (`np.array`, `pd.DataFrame`, etc.)
 
 ## Basic use
 
