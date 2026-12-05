@@ -2,6 +2,7 @@ import datetime
 import json
 import os
 import shutil
+from copy import deepcopy
 from importlib import import_module
 from pathlib import Path
 
@@ -619,6 +620,34 @@ def test_post_null():
     assert rep["attributes"]["none"] is None
     assert rep["attributes"]["nan"] is None
     assert rep["attributes"]["null"] == "null"
+
+
+def test_post_and_update_reject_inf():
+    sess = flm.OfflineFlexilims(JSON_FILE)
+    n_entities = len(sess._flat_data())
+    mouse = sess._find_entity(MOUSE_ID)
+    assert mouse is not None
+    mouse_attrs = deepcopy(mouse["attributes"])
+    for bad in (float("inf"), float("-inf")):
+        with pytest.raises(FlexilimsError):
+            sess.post(
+                datatype="session",
+                name="test_inf",
+                attributes=dict(path="none", bad=bad),
+                strict_validation=False,
+            )
+        with pytest.raises(FlexilimsError):
+            sess.update_one(
+                id=MOUSE_ID,
+                datatype="mouse",
+                attributes=dict(bad={"nested": [bad]}),
+                strict_validation=False,
+            )
+    # Nothing was written
+    assert len(sess._flat_data()) == n_entities
+    mouse = sess._find_entity(MOUSE_ID)
+    assert mouse is not None
+    assert mouse["attributes"] == mouse_attrs
 
 
 def test_update_many_not_implemented():

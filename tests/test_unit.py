@@ -87,6 +87,39 @@ def test_check_flexilims_validity_replaces_nan_in_lists():
     assert cleaned["nested"] == [[None, None]]
 
 
+@pytest.mark.parametrize("bad", [float("inf"), float("-inf")])
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        lambda v: {"x": v},
+        lambda v: {"cfg": {"x": v}},
+        lambda v: {"vals": [1.0, v]},
+        lambda v: {"vals": (1.0, v)},
+        lambda v: {"vals": [[v]]},
+        lambda v: {"items": [{"x": v}]},
+    ],
+    ids=["top", "nested_dict", "list", "tuple", "nested_list", "dict_in_list"],
+)
+def test_check_flexilims_validity_rejects_inf(bad, wrap):
+    # Operon silently stores non-standard JSON `Infinity` as the string "Infinity",
+    # so infinite values must be rejected client-side at every level.
+    with pytest.raises(FlexilimsError, match="inf"):
+        check_flexilims_validity(wrap(bad))
+
+
+def test_online_rejects_inf_before_request():
+    sess = Flexilims(
+        "user", "pw", project_id=PROJECT_ID, token={"Authorization": "Bearer tok"}
+    )
+    sess.session = MagicMock()
+    with pytest.raises(FlexilimsError):
+        sess.post(datatype="mouse", name="m1", attributes={"x": float("inf")})
+    with pytest.raises(FlexilimsError):
+        sess.update_one(id="abc", datatype="mouse", attributes={"x": [float("-inf")]})
+    sess.session.post.assert_not_called()
+    sess.session.put.assert_not_called()
+
+
 def test_online_update_validation_and_non_mutation():
     sess = Flexilims(
         "user", "pw", project_id=PROJECT_ID, token={"Authorization": "Bearer tok"}
