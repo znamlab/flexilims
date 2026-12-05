@@ -2,7 +2,11 @@
 
 Breaking changes:
 - Switch default `BASE_URL` from Flexylims (`https://flexylims.thecrick.org/flexilims/api/`) to Operon (`https://operon.thecrick.org/api/`).
-- `check_flexilims_validity()` and `OfflineFlexilims` now preserve `None`, `{}`, and `[]` natively instead of converting `None`/`NaN` to `[]` or coercing empty structures to `None`; `float("nan")` is now converted to `None`, the obsolete `[]`/empty-structure stdout warnings and offline list-update warning were removed, and `OfflineFlexilims.update_one(allow_nulls=False)` preserves nested `""` to match Operon.
+- Align `check_flexilims_validity()` and `OfflineFlexilims` null/empty-value handling with Operon:
+  - Preserve `None`, `{}`, and `[]` natively instead of converting `None`/`NaN` to `[]` or coercing empty structures to `None`.
+  - Convert `float("nan")` to `None` (instead of `[]`).
+  - Remove the obsolete `[]`/empty-structure stdout warnings and offline list-update warning.
+  - Preserve nested `""` in `OfflineFlexilims.update_one(allow_nulls=False)` to match Operon.
 - `Flexilims.update_many()` now raises `TypeError` by default if passed non-`str` arguments (since the `update-many` endpoint only stores and matches string values; pass `allow_non_str=True` to bypass this check) and raises `ValueError` when `update_value=""` (rejected by the server; use `update_one()` instead).
 
 Bugfixes:
