@@ -308,9 +308,10 @@ class OfflineFlexilims(object):
             attributes: (optional) dictionary of attributes to update the entity
             strict_validation: (True by default) if True, check that all attributes are
                                defined in the lab settings
-            allow_nulls: (True by default) if True, an attribute set to "" or '' will be
-                         set to null, if False, such values will be ignored and
-                         not updated.
+            allow_nulls: (True by default) if True, a top-level attribute set to "" will
+                         be set to null (None); if False, top-level "" values will be
+                         ignored and not updated. Explicit None always sets the
+                         attribute to null (None) natively.
                          Note that required attributes cannot be set to None.
             project_id: deprecated and ignored (`PUT /update-one` does not accept
                 `project_id`).
@@ -386,24 +387,13 @@ class OfflineFlexilims(object):
         return recur_search(self._json_data)
 
     def _recur_clean(self, attr, output, allow_nulls=True, allow_strings=False):
-        invalid = [[], (), None, {}]
-        if not allow_strings:
-            invalid.append("")
+        """Copy attributes into `output`, applying Operon's top-level `""` rules."""
         for k, v in attr.items():
-            if isinstance(v, dict) and len(v):
-                output[k] = {}
-                self._recur_clean(
-                    v, output[k], allow_nulls=allow_nulls, allow_strings=allow_strings
-                )
-                continue
-            if isinstance(v, list):
-                warn("Updating list might not work in offline mode")
-
-            if v in invalid:
+            if not allow_strings and v == "":
                 if not allow_nulls:
                     continue
                 v = None
-            output[k] = v
+            output[k] = deepcopy(v)
         return output
 
     def update_many(self, entities):
@@ -433,8 +423,8 @@ class OfflineFlexilims(object):
         """
         assert isinstance(attributes, dict)
 
-        # Flexilims cannot handle None value for now
-        # requests refuses invalid json, so no NaNs either
+        # Operon supports None (JSON null), {}, and [] natively; convert tuples to
+        # lists, NaN to None, and validate BSON keys.
         attributes = check_flexilims_validity(attributes)
         attr2change = {}
         if attributes is not None:

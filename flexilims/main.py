@@ -202,9 +202,10 @@ class Flexilims(object):
             attributes: (optional) dictionary of attributes to update the entity
             strict_validation: (True by default) if True, check that all attributes are
                                defined in the lab settings
-            allow_nulls: (True by default) if True, an attribute set to "" or '' will be
-                         set to null, if False, such values will be ignored and
-                         not updated.
+            allow_nulls: (True by default) if True, a top-level attribute set to "" will
+                         be set to null (None); if False, top-level "" values will be
+                         ignored and not updated. Explicit None always sets the
+                         attribute to null (None) natively on Operon.
                          Note that required attributes cannot be set to None.
             project_id: deprecated and ignored (`PUT /update-one` does not accept
                 `project_id`).
@@ -373,8 +374,9 @@ class Flexilims(object):
         assert isinstance(project_id, str)
         assert isinstance(attributes, dict)
 
-        # Flexilims cannot handle None value for now
-        # requests refuses invalid json, so no NaNs either
+        # Operon supports None (JSON null), {}, and [] natively; convert tuples to
+        # lists, NaN to None (requests refuses non-standard JSON NaN), and validate
+        # BSON keys.
         attributes = check_flexilims_validity(attributes)
 
         json_data = dict(

@@ -33,9 +33,11 @@ class AuthenticationError(Exception):
 
 
 def check_flexilims_validity(attributes, warn_case=False):
-    """Check that the data can be uploaded to flexilims
+    """Check that the data can be uploaded to Operon/FlexiLIMS.
 
-    - Return a cleaned copy with None / NaN replaced by [] (does not mutate input)
+    - Return a cleaned copy with tuples converted to lists and ``NaN`` replaced
+      by ``None`` (does not mutate input). ``None``, ``{}``, and ``[]`` are
+      preserved natively.
     - Crash if any dict key (top-level or nested) is invalid in MongoDB/BSON
       (contains '.' or starts with '$')
     - [optionally] Warn if top-level attribute names are not lowercase. This is a minor
@@ -78,10 +80,11 @@ def _validate_bson_keys(obj):
 
 
 def _replace_nones(attributes):
-    """Remove None in attributes
+    """Sanitize non-JSON-compliant values in `attributes` in place.
 
-    None are not json compatible. To upload a non you need to upload an empty
-    structure (either a list or a dict)
+    Converts ``tuple`` values to ``list`` and ``float("nan")`` to ``None``
+    recursively so the payload is valid JSON for ``requests``. Native ``None``,
+    ``{}``, and ``[]`` are preserved for Operon.
 
     Args:
         attributes: dictionary to clean (in place)
@@ -99,28 +102,18 @@ def _replace_nones(attributes):
             _replace_nones(v)
         elif isinstance(v, list):
             _cleanlist(v)
-        # we might have an empty dictionary or empty list
-        if isinstance(v, (dict, list)) and not v:
-            print(
-                "Warning: %s is an empty structure and will be uploaded as `None`" % k
-            )
-        if v is None:
-            print("Setting `%s` to None. Reply will contain an empty list" % k)
-            attributes[k] = []
         elif isinstance(v, float) and math.isnan(v):
-            print("Setting `%s` to None. Reply will contain an empty list" % k)
-            attributes[k] = []
+            attributes[k] = None
 
 
 def _cleanlist(list2clean):
-    """Check recursively if the list contains None or dict and replace them
+    """Recursively convert tuples to lists and ``float("nan")`` to ``None`` in place.
 
     Args:
         list2clean: a list of elements
 
     Returns:
         None (changes in place)
-
     """
     for index, element in enumerate(list2clean):
         if isinstance(element, tuple):
@@ -130,13 +123,9 @@ def _cleanlist(list2clean):
             _cleanlist(element)
         elif isinstance(element, dict):
             _replace_nones(element)
-        elif element is None or (isinstance(element, float) and math.isnan(element)):
-            print("Setting a list element to None. Reply will contain an empty list")
-            list2clean[index] = []
-    assert all(
-        e is not None and not (isinstance(e, float) and math.isnan(e))
-        for e in list2clean
-    )
+        elif isinstance(element, float) and math.isnan(element):
+            list2clean[index] = None
+    assert all(not (isinstance(e, float) and math.isnan(e)) for e in list2clean)
 
 
 def format_results(results):

@@ -58,22 +58,33 @@ def test_default_base_url():
 
 
 def test_check_flexilims_validity_does_not_mutate_input():
-    original = {"a": None, "b": (1, None), "nested": {"x": float("nan")}}
+    original = {
+        "a": None,
+        "b": (1, None),
+        "nested": {"x": float("nan")},
+        "empty_dict": {},
+        "empty_list": [],
+        "empty_tuple": (),
+    }
     cleaned = check_flexilims_validity(original)
 
     assert original["a"] is None
     assert original["b"] == (1, None)
-    assert cleaned["a"] == []
-    assert cleaned["b"] == [1, []]
-    assert cleaned["nested"]["x"] == []
+    assert original["empty_tuple"] == ()
+    assert cleaned["a"] is None
+    assert cleaned["b"] == [1, None]
+    assert cleaned["nested"]["x"] is None
+    assert cleaned["empty_dict"] == {}
+    assert cleaned["empty_list"] == []
+    assert cleaned["empty_tuple"] == []
 
 
 def test_check_flexilims_validity_replaces_nan_in_lists():
     cleaned = check_flexilims_validity(
         {"vals": [1.0, float("nan")], "nested": [[float("nan"), None]]}
     )
-    assert cleaned["vals"] == [1.0, []]
-    assert cleaned["nested"] == [[[], []]]
+    assert cleaned["vals"] == [1.0, None]
+    assert cleaned["nested"] == [[None, None]]
 
 
 def test_online_update_validation_and_non_mutation():
