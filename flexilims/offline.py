@@ -357,7 +357,9 @@ class OfflineFlexilims(object):
 
         attr2change = {}
         if cleaned_attributes is not None:
-            self._recur_clean(cleaned_attributes, attr2change, allow_nulls=allow_nulls)
+            self._clean_attributes(
+                cleaned_attributes, attr2change, allow_nulls=allow_nulls
+            )
             if entity_to_update.get("attributes") is None:
                 entity_to_update["attributes"] = {}
             entity_to_update["attributes"].update(attr2change)
@@ -386,10 +388,12 @@ class OfflineFlexilims(object):
 
         return recur_search(self._json_data)
 
-    def _recur_clean(self, attr, output, allow_nulls=True, allow_strings=False):
+    def _clean_attributes(
+        self, attr, output, allow_nulls=True, allow_empty_strings=False
+    ):
         """Copy attributes into `output`, applying Operon's top-level `""` rules."""
         for k, v in attr.items():
-            if not allow_strings and v == "":
+            if not allow_empty_strings and v == "":
                 if not allow_nulls:
                     continue
                 v = None
@@ -428,7 +432,7 @@ class OfflineFlexilims(object):
         attributes = check_flexilims_validity(attributes)
         attr2change = {}
         if attributes is not None:
-            self._recur_clean(attributes, attr2change, allow_strings=True)
+            self._clean_attributes(attributes, attr2change, allow_empty_strings=True)
 
         if project_id is None:
             project_id = self.project_id
