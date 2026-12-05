@@ -13,9 +13,9 @@ from flexilims.utils import (
     check_flexilims_validity,
 )
 
-BASE_URL = "https://flexylims.thecrick.org/flexilims/api/"
+BASE_URL = "https://operon.thecrick.org/api/"
 # Or test API
-# BASE_URL = "http://clvd0-ws-u-t-41.thecrick.test:8080/flexilims/api/"
+# BASE_URL = "http://operon.thecrick.test/api/"
 DEFAULT_TIMEOUT = 60
 
 

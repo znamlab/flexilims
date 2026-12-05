@@ -18,8 +18,8 @@ from flexilims.utils import FlexilimsError
 
 pytestmark = pytest.mark.integration
 
-TEST_URL = "http://clvd0-ws-u-t-41.thecrick.test:8080/flexilims/api/"
-# BASE_URL = "https://flexylims.thecrick.org/flexilims/api/"
+TEST_URL = "http://operon.thecrick.test/api/"
+# BASE_URL = "https://operon.thecrick.org/api/"
 USERNAME = "blota"
 if get_password is None:
     password = "NotDefined"

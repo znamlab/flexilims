@@ -17,7 +17,7 @@ import flexilims.offline as flm
 from flexilims import main
 from flexilims.utils import FlexilimsError, NameNotUniqueError
 
-BASE_URL = "https://flexylims.thecrick.org/flexilims/api/"
+BASE_URL = "https://operon.thecrick.org/api/"
 USERNAME = "blota"
 if get_password is None:
     password = "NotDefined"
