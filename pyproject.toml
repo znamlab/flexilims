@@ -3,7 +3,7 @@ name = "flexilims"
 authors = [{name = "Znamlab", email= "antonin.blot@crick.ac.uk"}]
 description = "Python wrapper for Flexilims API"
 readme = "README.md"
-requires-python = ">=3.8.0"
+requires-python = ">=3.11"
 dynamic = ["version"]
 
 dependencies = [
@@ -18,9 +18,6 @@ classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -100,17 +97,15 @@ exclude = ["tests/preformance_issues.ipynb"]
 [tool.tox]
 legacy_tox_ini = """
 [tox]
-envlist = py{38,39,310,311,312,313}
+envlist = py{311,312,313,314}
 isolated_build = True
 
 [gh-actions]
 python =
-    3.8: py38
-    3.9: py39
-    3.10: py310
     3.11: py311
     3.12: py312
     3.13: py313
+    3.14: py314
 
 [testenv]
 dependency_groups =

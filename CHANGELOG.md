@@ -1,6 +1,7 @@
 # Unreleased
 
 Breaking changes:
+- Drop support for Python 3.8, 3.9 and 3.10 (all end-of-life): `requires-python` is now `>=3.11`. This lets the lockfile use patched versions of `urllib3`, `requests`, `filelock`, `virtualenv` and `pytest`, resolving all open Dependabot alerts.
 - Switch default `BASE_URL` from Flexylims (`https://flexylims.thecrick.org/flexilims/api/`) to Operon (`https://operon.thecrick.org/api/`).
 - Align `check_flexilims_validity()` and `OfflineFlexilims` null/empty-value handling with Operon:
   - Preserve `None`, `{}`, and `[]` natively instead of converting `None`/`NaN` to `[]` or coercing empty structures to `None`.
