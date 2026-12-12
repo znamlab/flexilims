@@ -2,6 +2,7 @@ import datetime
 import json
 import os
 import shutil
+from copy import deepcopy
 from importlib import import_module
 from pathlib import Path
 
@@ -17,7 +18,8 @@ import flexilims.offline as flm
 from flexilims import main
 from flexilims.utils import FlexilimsError, NameNotUniqueError
 
-BASE_URL = "https://flexylims.thecrick.org/flexilims/api/"
+BASE_URL = "https://operon.thecrick.org/api/"
+TEST_URL = "http://operon.thecrick.test/api/"
 USERNAME = "blota"
 if get_password is None:
     password = "NotDefined"
@@ -55,37 +57,66 @@ def _load_json(path):
 def test_download_database(tmp_path):
     from flexilims.offline import download_database
 
-    flm_sess = main.Flexilims(USERNAME, password, PROJECT_ID)
-    json_data = download_database(
-        flm_sess, types=("mouse", "session", "recording", "dataset"), verbose=True
-    )
-    assert isinstance(json_data, dict)
-    assert len(json_data) == 1
-    assert next(iter(json_data)) == "test_mouse"
-    ts = json_data["test_mouse"]["children"]["test_session"]
-    assert "test_recording" in ts["children"]
+    flm_sess = main.Flexilims(USERNAME, password, PROJECT_ID, base_url=TEST_URL)
+    now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    created_ids = []
+    try:
+        sess_name = f"test_dl_sess_{now}"
+        rec_name = f"test_dl_rec_{now}"
+        temp_sess = flm_sess.post(
+            datatype="session",
+            name=sess_name,
+            origin_id=MOUSE_ID,
+            attributes=dict(path="test/session"),
+            strict_validation=False,
+        )
+        created_ids.append(temp_sess["id"])
+        temp_rec = flm_sess.post(
+            datatype="recording",
+            name=rec_name,
+            origin_id=temp_sess["id"],
+            attributes=dict(path="test/session/recording"),
+            strict_validation=False,
+        )
+        created_ids.append(temp_rec["id"])
 
-    with open(tmp_path / "test.json", "w") as f:
-        json.dump(json_data, f)
+        json_data = download_database(
+            flm_sess, types=("mouse", "session", "recording", "dataset"), verbose=True
+        )
+        assert isinstance(json_data, dict)
+        assert "test_mouse" in json_data
+        ts = json_data["test_mouse"]["children"][sess_name]
+        assert rec_name in ts["children"]
 
-    reloaded_data = json.load(open(tmp_path / "test.json"))
+        json_path = tmp_path / "test.json"
+        with open(json_path, "w") as f:
+            json.dump(json_data, f)
 
-    def test_rec(dict_a, dict_b, num_diff=0):
-        """Recursively test that dict are identitical and print keys that are not"""
-        for k, v in dict_a.items():
-            assert k in dict_b
-            if k == "origin_id":
-                continue
-            elif isinstance(v, dict):
-                test_rec(v, dict_b[k], num_diff)
-            elif v != dict_b[k]:
-                print(k)
-                print(type(v), type(dict_b[k]))
-                num_diff += 1
-        return num_diff
+        with open(json_path) as f:
+            reloaded_data = json.load(f)
 
-    num_diff = test_rec(json_data, reloaded_data)
-    assert num_diff == 0
+        def test_rec(dict_a, dict_b):
+            """Recursively verify that two dicts are identical (ignoring origin_id)."""
+            assert set(dict_a.keys()) == set(dict_b.keys())
+            diffs = 0
+            for k, v in dict_a.items():
+                if k == "origin_id":
+                    continue
+                elif isinstance(v, dict):
+                    diffs += test_rec(v, dict_b[k])
+                elif v != dict_b[k]:
+                    print(k)
+                    print(type(v), type(dict_b[k]))
+                    diffs += 1
+            return diffs
+
+        assert test_rec(json_data, reloaded_data) == 0
+    finally:
+        for ent_id in reversed(created_ids):
+            try:
+                flm_sess.delete(ent_id)
+            except OSError:
+                pass
 
 
 def test_download_database_pagination():
@@ -372,21 +403,19 @@ def test_update_one():
     )
     assert rep["attributes"]["test_uniq"] == "new_test"
 
-    # lists are only partially supported offline and should warn
-    with pytest.warns(UserWarning, match="Updating list"):
-        rep = sess.update_one(
-            id=entity_id,
-            datatype="recording",
-            strict_validation=False,
-            allow_nulls=False,
-            attributes=dict(
-                nested=dict(level="new_test"),
-                list=["a", 1],
-                number=12,
-                nan="NaN",
-                empty="",
-            ),
-        )
+    rep = sess.update_one(
+        id=entity_id,
+        datatype="recording",
+        strict_validation=False,
+        allow_nulls=False,
+        attributes=dict(
+            nested=dict(level="new_test"),
+            list=["a", 1],
+            number=12,
+            nan="NaN",
+            empty="",
+        ),
+    )
     assert isinstance(rep["attributes"]["nested"], dict)
     assert rep["attributes"]["nested"]["level"] == "new_test"
     assert rep["attributes"]["nan"] == "NaN"
@@ -398,33 +427,46 @@ def test_update_one():
         sublvl=dict(o=1, none=None), empty_lvl=[], list_list=[1, [], ["o", None]]
     )
     listofdict = [dict(a=2), [dict()], (1, None), (dict(t=([], (None, 1))))]
-    with pytest.warns(UserWarning, match="Updating list"):
-        sess.update_one(
-            id=entity_id,
-            datatype="recording",
-            strict_validation=False,
-            allow_nulls=True,
-            attributes=dict(nested=nested, listofdict=listofdict),
-        )
+    sess.update_one(
+        id=entity_id,
+        datatype="recording",
+        strict_validation=False,
+        allow_nulls=True,
+        attributes=dict(nested=nested, listofdict=listofdict),
+    )
     get = sess.get(datatype="recording", id=entity_id)[0]["attributes"]
     assert isinstance(get["nested"], dict)
     assert isinstance(get["nested"]["sublvl"], dict)
-    assert get["nested"]["empty_lvl"] is None
+    assert get["nested"]["empty_lvl"] == []
     assert get["nested"]["sublvl"]["none"] is None
     assert isinstance(get["listofdict"], list)
     for element, expected_type in zip(get["listofdict"], [dict, list, list, dict]):
         assert isinstance(element, expected_type)
+    assert get["listofdict"][1][0] == {}
+    assert get["listofdict"][2][1] is None
+    assert get["listofdict"][3]["t"][0] == []
+    assert get["listofdict"][3]["t"][1][0] is None
 
-    # when allow null is False, '' are ignored
+    # when allow_nulls is False, top-level '' is ignored while explicit None, {}, []
+    # are preserved
     rep = sess.update_one(
         id=entity_id,
         datatype="recording",
         strict_validation=False,
         allow_nulls=False,
-        attributes=dict(test_unique=21, nan=""),
+        attributes=dict(
+            test_unique=21,
+            nan="",
+            explicit_none=None,
+            empty_dict={},
+            empty_list=[],
+        ),
     )
     assert rep["attributes"]["nan"] == "NaN"
-    # When allow_nulls is True, erase
+    assert rep["attributes"]["explicit_none"] is None
+    assert rep["attributes"]["empty_dict"] == {}
+    assert rep["attributes"]["empty_list"] == []
+    # When allow_nulls is True, top-level '' turns into None
     rep = sess.update_one(
         id=entity_id,
         datatype="recording",
@@ -544,18 +586,17 @@ def test_post_req():
         empty_str="",
     )
 
-    with pytest.warns(UserWarning, match="Updating list"):
-        sess.post(
-            datatype="dataset",
-            name="test_ran_on_%s_dataset" % now,
-            attributes=datatypes,
-            origin_id=rep["id"],
-            strict_validation=False,
-        )
+    sess.post(
+        datatype="dataset",
+        name="test_ran_on_%s_dataset" % now,
+        attributes=datatypes,
+        origin_id=rep["id"],
+        strict_validation=False,
+    )
     gt = sess.get(datatype="dataset", name="test_ran_on_%s_dataset" % now)[0][
         "attributes"
     ]
-    transformed = dict(tuple=[], empty_dict=None, empty_list=None)
+    transformed = dict(tuple=[])
     for k, v in gt.items():
         if k in transformed:
             expected = type(transformed[k])
@@ -567,17 +608,46 @@ def test_post_req():
 def test_post_null():
     sess = flm.OfflineFlexilims(JSON_FILE)
     now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    with pytest.warns(UserWarning, match="Updating list"):
-        rep = sess.post(
-            datatype="session",
-            name="test_ran_on_%s" % now,
-            attributes=dict(
-                path="none", empty="", none=None, nan=float("nan"), null="null"
-            ),
-            strict_validation=False,
-        )
+    rep = sess.post(
+        datatype="session",
+        name="test_ran_on_%s" % now,
+        attributes=dict(
+            path="none", empty="", none=None, nan=float("nan"), null="null"
+        ),
+        strict_validation=False,
+    )
     assert rep["attributes"]["empty"] == ""
     assert rep["attributes"]["none"] is None
+    assert rep["attributes"]["nan"] is None
+    assert rep["attributes"]["null"] == "null"
+
+
+def test_post_and_update_reject_inf():
+    sess = flm.OfflineFlexilims(JSON_FILE)
+    n_entities = len(sess._flat_data())
+    mouse = sess._find_entity(MOUSE_ID)
+    assert mouse is not None
+    mouse_attrs = deepcopy(mouse["attributes"])
+    for bad in (float("inf"), float("-inf")):
+        with pytest.raises(FlexilimsError):
+            sess.post(
+                datatype="session",
+                name="test_inf",
+                attributes=dict(path="none", bad=bad),
+                strict_validation=False,
+            )
+        with pytest.raises(FlexilimsError):
+            sess.update_one(
+                id=MOUSE_ID,
+                datatype="mouse",
+                attributes=dict(bad={"nested": [bad]}),
+                strict_validation=False,
+            )
+    # Nothing was written
+    assert len(sess._flat_data()) == n_entities
+    mouse = sess._find_entity(MOUSE_ID)
+    assert mouse is not None
+    assert mouse["attributes"] == mouse_attrs
 
 
 def test_update_many_not_implemented():
@@ -789,17 +859,19 @@ def test_update_one_and_post_nested_flags_and_attr_validation():
             strict_validation=False,
         )
 
-    # allow_nulls=False is forwarded to nested dicts
+    # Under allow_nulls=False, top-level "" is ignored while nested "" is preserved
+    # (matching Operon)
     rep = sess.update_one(
         id=rec["id"],
         datatype="recording",
         allow_nulls=False,
-        attributes={"nested": {"keep": 1, "drop_empty": ""}},
+        attributes={"top_empty": "", "nested": {"keep": 1, "drop_empty": ""}},
         strict_validation=False,
     )
-    assert rep["attributes"]["nested"] == {"keep": 1}
+    assert "top_empty" not in rep["attributes"]
+    assert rep["attributes"]["nested"] == {"keep": 1, "drop_empty": ""}
 
-    # post forwards allow_strings=True to nested dicts
+    # post preserves empty strings at all levels
     created = sess.post(
         datatype="session",
         name="nested_empty_str_session",
